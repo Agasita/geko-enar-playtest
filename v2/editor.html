@@ -406,6 +406,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   const syncCirc = (e) => { if (e && e.type === 'circ' && e.ranges && e.ranges[0]) { const n = normR(e.ranges[0]); e.x = n[0]; e.y = n[1]; } }; // ルーパールーパーは、みちの 左上の かどに いる
   const ensureRanges = (e) => { if (!e.ranges || !e.ranges.length) e.ranges = rangesOf(e).map(r => r.slice()); };
   function handlesOf(e, r) { const n = normR(r), o = []; for (const sx of [0, 1]) for (const sy of [0, 1]) o.push(e.type === 'circ' ? { sx, sy, px: n[sx ? 2 : 0] * T + T / 2, py: n[sy ? 3 : 1] * T + T / 2 } : { sx, sy, px: sx ? (n[2] + 1) * T : n[0] * T, py: sy ? (n[3] + 1) * T : n[1] * T }); return o; }
+  const linkaAt = (x, y, ex) => L.ents.some(q => q !== ex && q.type === 'fake' && q.x === x && q.y === y); // リンカちゃんは、ほかの リンカちゃんを さんしょうできない
   function pickDown(e, c) {
     const p = pos(e); down = { what: 'none' };
     if (selEnt && selEnt.type === 'fake' && L.ents.includes(selEnt) && inb(c[0], c[1]) && !(selEnt.x === c[0] && selEnt.y === c[1]) && !L.ents.some(q => q !== selEnt && hasSet(q) && q.x === c[0] && q.y === c[1])) { // リンカちゃんを えらんでいる とき: マスを タップ/わくを ドラッグで、まねする ブロックを きめる
@@ -450,7 +451,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     (FIELDS[e.type] || []).forEach((f) => {
       if (f.t === 'num' || f.t === 'opt') { const cv = f.conv || 1, i = document.createElement('input'); i.type = 'number'; i.min = f.mn; i.max = f.mx; i.step = f.st || 1; i.style.width = '70px';
         const cur = e[f.k] === undefined ? (f.t === 'num' ? f.def : '') : e[f.k]; i.value = cur === '' ? '' : Math.round(cur / cv * 100) / 100; if (f.t === 'opt') i.placeholder = 'なし';
-        i.onchange = () => { pushUndo(); if (f.t === 'opt' && i.value === '') delete e[f.k]; else { const v = Math.max(f.mn, Math.min(f.mx, (i.value !== '' && !isNaN(+i.value) ? +i.value : f.def / cv))); e[f.k] = Math.round(v * cv * 100) / 100; i.value = v; } draw(); };
+        i.onchange = () => { const o = [e.rx, e.ry]; pushUndo(); if (f.t === 'opt' && i.value === '') delete e[f.k]; else { const v = Math.max(f.mn, Math.min(f.mx, (i.value !== '' && !isNaN(+i.value) ? +i.value : f.def / cv))); e[f.k] = Math.round(v * cv * 100) / 100; i.value = v; if (e.type === 'fake' && (f.k === 'rx' || f.k === 'ry') && e.rx !== undefined && e.ry !== undefined && linkaAt(e.rx, e.ry, e)) { e.rx = o[0]; e.ry = o[1]; undoStack.pop(); msg('リンカちゃんは、ほかの リンカちゃんを さんしょうできません'); showEnt(); return; } } draw(); };
         box.append(lb(f.nm), i, lb(f.un + (f.t === 'num' ? '（ふつう ' + Math.round(f.def / cv * 100) / 100 + '）' : ''))); box.append(nl()); }
       else if (f.t === 'sel') { const sl = document.createElement('select'); f.opts.forEach(([v, n]) => { const o = document.createElement('option'); o.value = v; o.textContent = n; sl.append(o); });
         sl.value = e[f.k] === undefined ? (f.def || '') : String(e[f.k]); sl.onchange = () => { pushUndo(); if (sl.value === '') delete e[f.k]; else e[f.k] = f.num ? +sl.value : sl.value; draw(); }; box.append(lb(f.nm), sl, nl()); }
@@ -517,7 +518,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     if (!down) return;
     if (down.what === 'door') { const y0 = Math.min(down.y0, c[1]), y1 = Math.max(down.y0, c[1]); down.d[1] = Math.max(0, y0); down.d[2] = Math.max(1, Math.min(L.h, y1) - down.d[1] + 1); draw(); return; }
     if (down.what === 'paint') { if (!last || c[0] !== last[0] || c[1] !== last[1]) { if (cur.kind === 'start' || cur.kind === 'flag' || cur.kind === 'range') apply(c[0], c[1]); else line(last || c, c); last = c; draw(); } }
-    else if (down.what === 'lk') { if (inb(c[0], c[1]) && selEnt && (selEnt.rx !== c[0] || selEnt.ry !== c[1])) { selEnt.rx = c[0]; selEnt.ry = c[1]; buildPar.last = null; showEnt(); draw(); } }
+    else if (down.what === 'lk') { if (inb(c[0], c[1]) && selEnt && (selEnt.rx !== c[0] || selEnt.ry !== c[1]) && !linkaAt(c[0], c[1], selEnt)) { selEnt.rx = c[0]; selEnt.ry = c[1]; buildPar.last = null; showEnt(); draw(); } }
     else if (down.what === 'rh' || down.what === 'rm') { rangeDrag(c); draw(); }
     else if (down.what !== 'none') { liftDrag(c); draw(); }
   });
