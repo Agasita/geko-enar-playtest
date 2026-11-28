@@ -1091,7 +1091,7 @@
         if (set.has(mk(tx, ty))) { own++; continue; } // かたまりの なかまは とびこえる
         const t = G.front[ty][tx]; if (t === 0) continue;
         if (isGhost(tx, ty)) continue; // フィルターで うすくなった ブロックは、すりぬけられる
-        if (t === TL.STEEL) { const de = d - own; if (!best || de < best.d) best = { dx, dy, d: de }; break; }
+        if (t === TL.STEEL || t === TL.MAGNET) { const de = d - own; if (!best || de < best.d) best = { dx, dy, d: de }; break; } // はがね、または べつの じしゃく(じしゃくどうしも ひきあう)
         break; // ほかの ブロック(なかま いがいの じしゃく も)が あるので、このむきは はたらかない
       }
     }
@@ -1106,6 +1106,11 @@
       for (const r of actorRects()) if (overlap(nx * T, ny * T, T, T, r.x, r.y, r.w, r.h)) return false;
     }
     return true;
+  }
+  function destClaimed(cells, dx, dy, self) { // ほかの うごいている かたまりが、おなじ マスへ すすもうと しているか
+    const set = new Set(cells.map(c => mk(c[0], c[1]))), claim = new Set();
+    for (const m of G.mgs) if (m !== self) for (const c of m.cells) claim.add(mk(c[0] + m.dx, c[1] + m.dy));
+    return cells.some(c => { const k = mk(c[0] + dx, c[1] + dy); return !set.has(k) && claim.has(k); });
   }
   function moveCluster(m) { // 1マス すすめる(さきの じしゃくから じゅんに)
     const order = m.cells.slice().sort((a, b) => (b[0] * m.dx + b[1] * m.dy) - (a[0] * m.dx + a[1] * m.dy));
@@ -1141,7 +1146,7 @@
     for (const cells of magClusters()) {
       if (cells.some(c => moving.has(mk(c[0], c[1]))) || cells.some(c => !blockVisible(c[0], c[1]))) continue;
       const pl = clusterPull(cells); if (!pl) continue;
-      if (clusterFree(cells, pl.dx, pl.dy)) { G.mgs.push({ cells, dx: pl.dx, dy: pl.dy, off: 0 }); for (const c of cells) moving.add(mk(c[0], c[1])); }
+      if (clusterFree(cells, pl.dx, pl.dy) && !destClaimed(cells, pl.dx, pl.dy, null)) { G.mgs.push({ cells, dx: pl.dx, dy: pl.dy, off: 0 }); for (const c of cells) moving.add(mk(c[0], c[1])); }
     }
     for (const m of G.mgs.slice()) {
       if (!m.cells.every(c => G.front[c[1]][c[0]] === TL.MAGNET)) { G.mgs.splice(G.mgs.indexOf(m), 1); continue; }
@@ -1154,7 +1159,7 @@
         const all = magClusters().find(cl => cl.some(c => c[0] === m.cells[0][0] && c[1] === m.cells[0][1]));
         const pl = all ? clusterPull(all) : null;
         if (all) m.cells = all; // くっついた じしゃくも なかまに
-        if (!pl || pl.dx !== m.dx || pl.dy !== m.dy || !clusterFree(m.cells, m.dx, m.dy)) { m.off = 0; G.mgs.splice(G.mgs.indexOf(m), 1); SFX.place(); break; }
+        if (!pl || pl.dx !== m.dx || pl.dy !== m.dy || !clusterFree(m.cells, m.dx, m.dy) || destClaimed(m.cells, m.dx, m.dy, m)) { m.off = 0; G.mgs.splice(G.mgs.indexOf(m), 1); SFX.place(); break; }
       }
     }
     // スイッチ: じしゃくがかさなったら、おされる(いちどおしたら、そのまま)
