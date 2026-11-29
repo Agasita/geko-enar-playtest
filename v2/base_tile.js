@@ -24,6 +24,7 @@
   const BG2 = { '#3AA7B1': 1, '#E9B88A': 2, '#B8A8E6': 3, '#86CEB0': 4, '#E8A29B': 5, '#7E95DB': 6, '#D8C47C': 7, '#C9B392': 8, '#A8CBB0': 9, '#D9C48F': 10, '#B7CDE0': 11, '#A9D6DC': 12, '#CADBB4': 13, '#C9C0DA': 14 };
   // ばらつき用の かんたんな 乱数(seed から、いつも おなじ 数が でる)
   const rnd = (s) => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s; };
+  const shade = (h, f) => { const v = [1, 3, 5].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * f)); return 'rgb(' + v.join(',') + ')'; };
   window.drawBaseTile = function (ctx, x, y, m, bg2, T, world, seed) {
     const w = (world | 0) || BG2[(bg2 || '').toUpperCase()] || BG2[bg2] || 1, p = P[w] || P[1], k = (T || 16) / 16;
     const R = (a, b, ww, hh, col) => { ctx.fillStyle = col; ctx.fillRect(x + a * k, y + b * k, ww * k, hh * k); };
@@ -54,6 +55,12 @@
     if (!(m & 2)) { R(14, 0, 2, 16, p.dk); }
     // かどを まるく
     if (!(m & 2) && !(m & 4)) R(14, 14, 2, 2, p.dk);
+    // ほかの ブロックと おなじように、まわり(となりと つながって いない がわ)を こいめの 色で ふちどる
+    const ol = shade(p.body, .42);
+    if (!(m & 1)) R(0, 0, 16, 1, ol);
+    if (!(m & 4)) R(0, 15, 16, 1, ol);
+    if (!(m & 8)) R(0, 0, 1, 16, ol);
+    if (!(m & 2)) R(15, 0, 1, 16, ol);
     // となりが つながっているのに、ななめだけ ないとき(かどの へこみ)
     if ((m & 1) && (m & 2) && !(m & 16)) R(14, 0, 2, 2, p.dk);
     if ((m & 4) && (m & 2) && !(m & 32)) R(14, 14, 2, 2, p.dk);
