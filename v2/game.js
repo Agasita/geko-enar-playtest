@@ -1344,7 +1344,7 @@
     } else if (t === TL.BASE) { // ワールドの きじゅんブロック: となりの きじゅんブロックと くっついて つながる(タイルマップ)
       const nb = (a, b) => !inb(a, b) || G.front[b][a] === TL.BASE;
       const m = (nb(tx, ty - 1) ? 1 : 0) | (nb(tx + 1, ty) ? 2 : 0) | (nb(tx, ty + 1) ? 4 : 0) | (nb(tx - 1, ty) ? 8 : 0) | (nb(tx + 1, ty - 1) ? 16 : 0) | (nb(tx + 1, ty + 1) ? 32 : 0) | (nb(tx - 1, ty + 1) ? 64 : 0) | (nb(tx - 1, ty - 1) ? 128 : 0);
-      if (window.drawBaseTile) window.drawBaseTile(ctx, x, y, m, G.level.bg2, T); else { ctx.fillStyle = '#3F4A6B'; ctx.fillRect(x, y, T, T); } // base_tile.js が まだ よみこまれていない(古い キャッシュ)ときの ほけん
+      if (window.drawBaseTile) window.drawBaseTile(ctx, x, y, m, G.level.bg2, T, G.level.world, tx * 7 + ty * 13); else { ctx.fillStyle = '#3F4A6B'; ctx.fillRect(x, y, T, T); } // base_tile.js が まだ よみこまれていない(古い キャッシュ)ときの ほけん
     }
   }
   // レール(いったりきたりするみち)は、うすくみせる。リフトは、矢印つきのみどりのいた
