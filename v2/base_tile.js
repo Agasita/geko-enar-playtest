@@ -10,7 +10,7 @@
     2: { body: '#5A4630', dk: '#3E2F20', lt: '#6F5A3E', cap: '#3F7A3A', capD: '#2D5C2B', spk: '#7C6444', kind: 'dirt' },
     3: { body: '#6E8CA0', dk: '#4F6B80', lt: '#8FB0C4', cap: '#9AD0E4', capD: '#6FB0CC', spk: '#B7DCEB', kind: 'wave' },
     4: { body: '#C0663A', dk: '#8F4526', lt: '#DB8654', cap: '#F0A868', capD: '#D9824A', spk: '#E89A62', kind: 'layer' },
-    5: { body: '#6B6280', dk: '#4A4360', lt: '#857C9C', spk: '#9D94B4', kind: 'rock' },
+    5: { body: '#4C6C86', dk: '#34506A', lt: '#6A8CA6', spk: '#88AAC4', kind: 'rock' }, // どうくつ(青い岩。遠景に あわせる)
     6: { body: '#9A6B50', dk: '#774E38', lt: '#B58565', cap: '#F2A8C0', capD: '#E58BAA', spk: '#F6C4D4', kind: 'dirt' },
     7: { body: '#D2A24C', dk: '#A87C2E', lt: '#E8BE6A', cap: '#F6D98A', capD: '#E0B85C', spk: '#F2CF84', kind: 'layer' },
     8: { body: '#7A4A2A', dk: '#58341D', lt: '#955F3A', cap: '#D9732B', capD: '#B5521A', spk: '#E69A4A', kind: 'dirt' },
