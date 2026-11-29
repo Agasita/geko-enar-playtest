@@ -286,7 +286,7 @@
     if (tx < 0 || tx >= G.level.w || ty < 0) return true; if (ty >= G.level.h) return false;
     if (G.doors) for (const d of G.doors) if (!d.open && tx === d.x && ty >= d.y && ty < d.y + d.h) return true;
     if (G.mgs) for (const m of G.mgs) for (const c of m.cells) if (tx === c[0] + m.dx && ty === c[1] + m.dy) return true;
-    if (G.fakes) for (const f of G.fakes) if (!f.hidden && !f.empty && !f.magOn && !f.crkOn && tx === f.gx && ty === f.gy) return true; // リンカちゃんは かべ
+    if (G.fakes) for (const f of G.fakes) if (!f.hidden && !f.empty && !f.magOn && !f.crkOn && !f.rlOn && tx === f.gx && ty === f.gy) return true; // リンカちゃんは かべ
     const t = G.front[ty][tx]; if (t === TL.STEEL) return true;
     return isBlockT(t) && blockVisible(tx, ty);
   }
@@ -594,22 +594,28 @@
         const dx = (p.x + 5) - (e.x + 7), dy = (p.y + 7) - (e.y + 7), d = Math.hypot(dx, dy);
         if (!p.dead && d < 72) e.bt = e.bt == null ? 0 : e.bt + dt; else e.bt = null; // エナーが ちかづいた ときだけ、まばたきする(ちかづいた しゅんかんから)
         e.look = 2; e.ex = dx; e.ey = dy; if (e.rx !== undefined && e.ry !== undefined) { e.ex = (e.rx * T + 8) - (e.x + 7); e.ey = (e.ry * T + 8) - (e.y + 7); } /* ひとみは、まねしている ブロックの ほうを むく */ // いつも 目が あいている(ぱちくりは えがくときに)
-        if (e.rx !== undefined && inb(e.rx, e.ry) && (e.rx !== e.gx || e.ry !== e.gy)) { const rt = G.front[e.ry][e.rx]; if (isBlockT(rt) && blockVisible(e.rx, e.ry)) { e.c = rt === TL.CRACK ? 4 : G.col[e.ry][e.rx]; e.mag = rt === TL.MAGNET; } }
+        if (e.rx !== undefined && inb(e.rx, e.ry) && (e.rx !== e.gx || e.ry !== e.gy)) { const rt = G.front[e.ry][e.rx]; if (isBlockT(rt) && blockVisible(e.rx, e.ry)) { e.c = rt === TL.CRACK ? 4 : G.col[e.ry][e.rx]; e.mag = rt === TL.MAGNET; e.rtT = 0; } else if (rt === TL.STEEL || rt === TL.SPIKE) { e.rtT = rt; e.mag = false; } }
         if (e.surp > 0) e.surp -= dt;
         if (e.cool > 0) { e.cool -= dt; e.empty = true; if (e.cool <= 0) { e.cool = 0; spawnParts(e.gx * T + 8, e.gy * T + 8, 7, '#FFFFFF', 45); SFX.place(); } } // こわれて いる あいだ(さいせいまち)
         else if (e.crkOn && G.front[e.gy][e.gx] === 0) breakLinka(e); // ひびわれの かたちで ふまれる/ダッシュ/たまで こわれた
         if (e.rx !== undefined && !(e.cool > 0)) { // さんしょうさきに ブロックが なければ、リンカちゃんも 「から」(てんせんの わくと 目だけ。とおりぬけられる)。ブロックが できたら かたまる
-          const has = inb(e.rx, e.ry) && isBlockT(G.front[e.ry][e.rx]) && blockVisible(e.rx, e.ry);
+          const rT = inb(e.rx, e.ry) ? G.front[e.ry][e.rx] : 0, rC = inb(e.rx, e.ry) ? G.col[e.ry][e.rx] : 0, rSolid = rT === TL.STEEL || rT === TL.SPIKE; // はがね・トゲも まねできる
+          const has = inb(e.rx, e.ry) && (rSolid || (isBlockT(rT) && blockVisible(e.rx, e.ry)));
           if (has && e.empty && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) e.empty = false; else if (!has) e.empty = true; // ひとが なかに いる あいだは かたまらない
           // 磁石を まねして いる ときは、ほんとうの 磁石(G.frontの MAGNET)に なる。磁石と おなじ うごき(はがねに ひきよせられる)を する
           const refMag = has && G.front[e.ry][e.rx] === TL.MAGNET;
           if (e.magOn && G.front[e.gy][e.gx] !== TL.MAGNET) { e.magOn = false; if (G.lock[e.gy][e.gx] === 2) G.lock[e.gy][e.gx] = 0; }
           if (e.magOn && !refMag) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.magOn = false; }
-          else if (!e.magOn && refMag && !e.empty && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.MAGNET; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 2; e.magOn = true; }
+          else if (!e.magOn && refMag && !e.empty && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.MAGNET; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 2; e.magOn = true; }
           // ひびわれブロックを まねして いる ときは、ほんとうの ひびわれブロックに なる(ふんだり ダッシュで こわれる)
           const refCrk = has && (G.front[e.ry][e.rx] === TL.CRACK || ((G.front[e.ry][e.rx] === TL.STONE || G.front[e.ry][e.rx] === TL.GLASSED) && G.col[e.ry][e.rx] === 4));
           if (e.crkOn && !refCrk) { if (G.front[e.gy][e.gx] === TL.STONE) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; } G.lock[e.gy][e.gx] = 0; e.crkOn = false; }
-          else if (!e.crkOn && refCrk && !e.empty && !e.magOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.STONE; G.col[e.gy][e.gx] = 4; G.lock[e.gy][e.gx] = 2; e.crkOn = true; }
+          else if (!e.crkOn && refCrk && !e.empty && !e.magOn && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.STONE; G.col[e.gy][e.gx] = 4; G.lock[e.gy][e.gx] = 2; e.crkOn = true; }
+          // はがね・トゲ・マグマ(赤)・氷(青)も、ほんとうの ブロックに なる(はがね→磁石を ひきよせる、トゲ→いたい、赤と氷→となりあうと とける)
+          const rlWant = !has ? null : rSolid ? { t: rT, c: 0 } : ((rT === TL.STONE || rT === TL.GLASSED) && (rC === 1 || rC === 2)) ? { t: rT, c: rC } : null, rlKey = rlWant ? rlWant.t + ':' + rlWant.c : '';
+          if (e.rlOn && (G.front[e.gy][e.gx] === 0 || G.lock[e.gy][e.gx] !== 2)) { e.rlOn = false; e.rlK = ''; }
+          if (e.rlOn && rlKey !== e.rlK) { if (rlWant) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; e.rlK = rlKey; } else { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.rlOn = false; e.rlK = ''; } }
+          else if (!e.rlOn && rlWant && !e.empty && !e.magOn && !e.crkOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; G.lock[e.gy][e.gx] = 2; e.rlOn = true; e.rlK = rlKey; }
         } // さんしょうさきの ブロックと おなじ いろ(しゅるい)に かわる
         // (となりの あつい ブロックで にげる うごきは なくなった)
         const tx0 = e.gx * T + 1, ty0 = e.gy * T + 2;
@@ -678,7 +684,7 @@
           if (isFragile(bx, by)) { breakCrack(bx, by); b.dead = true; }
           else if ((G.front[by][bx] === TL.STONE || G.front[by][bx] === TL.GLASSED) && G.col[by][bx] === 0) { G.col[by][bx] = 4; SFX.hit(); spawnParts(bx * T + 8, by * T + 8, 5, '#B07A4F', 50); b.dead = true; }
         }
-        if (!b.dead) for (const f of G.fakes || []) if (!f.empty && !f.crkOn && !f.magOn && !f.hidden && f.rx !== undefined && !(f.cool > 0) && bx === f.gx && by === f.gy) { breakLinka(f); b.dead = true; } // リンカちゃんに あたると こわれる(さんしょうさきが あれば さいせい)
+        if (!b.dead) for (const f of G.fakes || []) if (!f.empty && !f.crkOn && !f.magOn && !f.rlOn && !f.hidden && f.rx !== undefined && !(f.cool > 0) && bx === f.gx && by === f.gy) { breakLinka(f); b.dead = true; } // リンカちゃんに あたると こわれる(さんしょうさきが あれば さいせい)
       }
       if (b.dead) continue;
       if (boxHitsSolid(b.x, b.y, b.w, b.h) || b.x < 0 || b.x > G.level.w * T) b.dead = true;
@@ -745,7 +751,7 @@
   const isMovable = (x, y) => isBlk(x, y) && !G.lock[y][x];
   function actorRects() {
     const r = [{ x: G.p.x, y: G.p.y, w: G.p.w, h: G.p.h }];
-    for (const e of G.enemies) if (!e.dead && !(e.type === 'fake' && (e.magOn || e.crkOn))) r.push({ x: e.x, y: e.y, w: e.w, h: e.h }); // 磁石に なった リンカちゃんは、磁石の かたまりの なかま
+    for (const e of G.enemies) if (!e.dead && !(e.type === 'fake' && (e.magOn || e.crkOn || e.rlOn))) r.push({ x: e.x, y: e.y, w: e.w, h: e.h }); // 磁石に なった リンカちゃんは、磁石の かたまりの なかま
     return r;
   }
   function cellBlocked(tx, ty) { // ひと・てき・リフトのみちとかさなるマスには、ブロックをおけない
@@ -1412,8 +1418,9 @@
     const x = Math.round(e.x - 1 - cx) + (hotMv ? Math.round(Math.sin(e.t * 90) * 1.2) : 0), y = Math.round(e.y - 2 - cy) + (hotMv ? Math.round(Math.cos(e.t * 77) * 1) : 0);
     if (e.flash > 0 && Math.floor(e.flash * 40) % 2) ctx.globalAlpha = .4;
     if (e.empty) { ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x, y, T, T); ctx.strokeStyle = 'rgba(70,70,70,.75)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); ctx.strokeRect(x + .5, y + .5, T - 1, T - 1); ctx.setLineDash([]); }
-    else if (e.magOn || e.crkOn) { /* ほんものの 磁石/ひびわれの マスが えがかれる */ }
+    else if (e.magOn || e.crkOn || e.rlOn) { /* ほんものの 磁石/ひびわれの マスが えがかれる */ }
     else if (e.mag) drawMagnet(x, y);
+    else if (e.rtT) drawBlock(e.rtT, 0, x, y, true, true, undefined, 0);
     else drawBlock(TL.STONE, e.c || 0, x, y, true, true, undefined, 0);
     ctx.globalAlpha = 1;
     const bp = e.bt == null ? -1 : e.bt % 2.2, blink = !hotMv && bp >= 0 && (bp < .12 || (bp > .27 && bp < .39)); // ぱちくり(2かい まばたき)
