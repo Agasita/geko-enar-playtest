@@ -21,7 +21,7 @@ def main():
     out = os.path.join(ROOT, 'dist', 'demo-release')
     shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
     # 1) ほんたいの ファイル(げんてい の ステージは levels.js を つくりなおす)
-    for f in ['sprites.js', 'gfx_snes.js', 'gfx_excel.js', 'music_data.js', 'music.js', 'game.js', 'style.css']:
+    for f in ['sprites.js', 'base_tile.js', 'gfx_snes.js', 'gfx_excel.js', 'music_data.js', 'music.js', 'game.js', 'style.css']:
         shutil.copy(os.path.join(ROOT, 'v2', f), os.path.join(out, f))
     lv = subprocess.run(['node', os.path.join(ROOT, 'scripts', 'export_levels.js'), os.path.join(ROOT, 'v2', 'levels.js'), ','.join(make_demo.STAGES)], capture_output=True, text=True, check=True).stdout
     open(os.path.join(out, 'levels.js'), 'w', encoding='utf-8').write(lv)

@@ -3,6 +3,7 @@
   'use strict';
   const W = 288, H = 180, T = 16, DT = 1 / 60;
   const TL = { EMPTY: 0, STONE: 1, STEEL: 2, CRACK: 3, GLASSED: 6, MAGNET: 7, BASE: 8 }; // GLASSED = いろをつけたガラス(いろのちからは、ふつうのブロックとおなじ。もとガラスのしるしがつく)
+  const LOCK_ID = { PLAYER: 1, LINKA: 2 }; // G.lock の 数: 1=「シートをまもる」で まもったマス、2=リンカちゃんが つくった ほんものの マス(へんしゅうの たいしょうに ならない)
   const CH2TILE = { '.': 0, '#': 1, 'S': 2, 'c': 3, '^': 5, 'M': 7, 'B': 8 };
   // ブロックのいろ(＝Excelのセルのいろ)。いろにはちからがある。
   const COLORS = [
@@ -232,10 +233,9 @@
       inv: 0, hp: 3, squash: 0, anim: 0, wasGround: false, dead: 0, stun: 0, pogo: false, hurtT: 0 };
   }
   function makeEnemy(e, k) {
-    if (e.type === 'guard' || e.type === 'moji') e = Object.assign({}, e, { type: 'walker' }); // しろい文字も なくなった。セルくんに おきかえる // かたいこうらは なくなった。セルくんに おきかえる
+    if (e.type === 'guard' || e.type === 'moji') e = Object.assign({}, e, { type: 'walker' }); // かたいこうら・しろい文字は なくなった。むかしの ステージは セルくんに おきかえる
     const base = { type: e.type, x: e.x * T, y: e.y * T, k, dead: false, frozen: 0, t: Math.random() * 6, flash: 0, stun: 0 };
     if (e.type === 'walker') return Object.assign(base, { w: 12, h: 12, ox: 2, oy: 4, vx: -28, hp: 1, dir: -1, spdc: e.spdc || 0, lim: e.lim || null, x: base.x + 2, y: base.y + 4 });
-    if (e.type === 'guard') return Object.assign(base, { w: 12, h: 13, ox: 2, oy: 3, vx: -22, hp: 2, dir: -1, spdc: e.spdc || 0, lim: e.lim || null, x: base.x + 2, y: base.y + 3 });
     if (e.type === 'flyer') return Object.assign(base, { w: 12, h: 10, ox: 2, oy: 5, hp: 1, bx: base.x + 2, by: base.y + 5, range: e.range || 30, axis: e.axis === 'y' ? 'y' : 'x', x: base.x + 2, y: base.y + 5 });
     if (e.type === 'bucket') return Object.assign(base, { w: 14, h: 13, ox: 1, oy: 2, vx: -24, hp: 1, spdc: e.spdc || 0, ptime: e.ptime || 1, dir: e.dir || -1, c: e.c === undefined ? 0 : e.c, lim: e.lim || null, painted: [], pt: 0, x: base.x + 1, y: base.y + 2 }); // いろづけ師: あるきながら、足もとの ガラスを 1マスずつ ぬる。たおすと、ぬった ガラスは もとに もどる
     if (e.type === 'turret') return Object.assign(base, { w: 12, h: 12, ox: 2, oy: 2, hp: 3, cd: 1.6, tele: 0, x: base.x + 2, y: base.y + 2 });
@@ -248,7 +248,6 @@
     if (e.type === 'condfmt') return Object.assign(base, { w: 14, h: 12, ox: 1, oy: 2, hp: 1, every: e.every || 4.2, cd: Math.min(2.4, e.every || 4.2), step: 0, seq: e.seq && e.seq.length ? e.seq : [0, 1, 2], ranges: rg([e.x - 2, e.y + 1, e.x + 2, e.y + 2]), tele: 0, dir: 1, x: base.x + 1, y: base.y + 2 }); // しょしき屋: はんいの ブロックの いろを かってに かえる
     if (e.type === 'shuffler') return Object.assign(base, { w: 12, h: 12, ox: 2, oy: 2, hp: 2, every: e.every || 4.2, cd: Math.min(2.4, e.every || 4.2), sdir: e.dir || (e.axis === 'y' ? -1 : 1), axis: e.axis || 'x', ranges: rg([e.x - 3, e.y + 1, e.x + 3, e.y + 1]), tele: 0, x: base.x + 2, y: base.y + 2 }); // とりかえ職人: はんいの ブロックを かたほうへ よせて ならべなおす
     if (e.type === 'circ') { const lp = rg([e.x, e.y, e.x + 3, e.y + 2])[0]; if (lp.x1 === lp.x0) lp.x1++; if (lp.y1 === lp.y0) lp.y1++; return Object.assign(base, { w: 12, h: 12, ox: 2, oy: 2, hp: 999, spdc: e.spdc || 0, loop: lp, dir: 1, t: 0, x: lp.x0 * T + 2, y: lp.y0 * T + 2 }); } // ルーパールーパー: マスに そって、直角に まがりながら ぐるぐる まわる。たおせない
-    if (e.type === 'moji') return Object.assign(base, { w: 12, h: 12, ox: 2, oy: 4, hp: 1, awake: false, dir: 1, x: base.x + 2, y: base.y + 4 }); // セルくん: ちかづくと しょうたいを あらわす
     return base;
   }
   // 画面分割(上下/左右)の ときの、エナーの画面と、もう1つの画面の 大きさと 場所
@@ -279,6 +278,7 @@
   // ===== 衝突 =====
   const inb = (tx, ty) => tx >= 0 && ty >= 0 && tx < G.level.w && ty < G.level.h;
   function tileAt(tx, ty) { if (tx < 0 || tx >= G.level.w || ty < 0) return TL.STEEL; if (ty >= G.level.h) return 0; return G.front[ty][tx]; }
+  const isWallT = (t) => t === TL.STEEL || t === TL.BASE; // 編集できない かべ(はがね・ワールドの きじゅんブロック)
   const isBlockT = (t) => t === TL.STONE || t === TL.CRACK || t === TL.GLASSED || t === TL.MAGNET;
   // ぎょう・れつの非ひょうじとフィルターの結果、いま実際に「ある」ブロックか
   function blockVisible(tx, ty) { if (G.front[ty][tx] === TL.MAGNET) return !(G.hideRow.has(ty) || G.hideCol.has(tx)); if (G.lock[ty][tx]) return true; if (G.hideRow.has(ty) || G.hideCol.has(tx)) return false; return G.filter === null || G.col[ty][tx] === G.filter; }
@@ -287,7 +287,7 @@
     if (G.doors) for (const d of G.doors) if (!d.open && tx === d.x && ty >= d.y && ty < d.y + d.h) return true;
     if (G.mgs) for (const m of G.mgs) for (const c of m.cells) if (tx === c[0] + m.dx && ty === c[1] + m.dy) return true;
     if (G.fakes) for (const f of G.fakes) if (!f.hidden && !f.empty && !f.magOn && !f.crkOn && !f.rlOn && tx === f.gx && ty === f.gy) return true; // リンカちゃんは かべ
-    const t = G.front[ty][tx]; if (t === TL.STEEL || t === TL.BASE) return true;
+    const t = G.front[ty][tx]; if (isWallT(t)) return true;
     return isBlockT(t) && blockVisible(tx, ty);
   }
   function colorAt(tx, ty) { return inb(tx, ty) && isBlockT(G.front[ty][tx]) && blockVisible(tx, ty) ? G.col[ty][tx] : -1; }
@@ -301,7 +301,7 @@
   function liftAt(L, t) { const s = .5 - .5 * Math.cos(2 * Math.PI * t / L.period); return { x: L.ax + (L.bx - L.ax) * s, y: L.ay + (L.by - L.ay) * s }; }
   const liftOn = (L) => !L.gone && (G.filter === null || L.col === G.filter); // フィルターでいろがちがうリフトは、とおりぬけられる(うすくなる)
   function onLift(L) { const p = G.p; return liftOn(L) && p.ground && p.x + p.w > L.x && p.x < L.x + L.w && Math.abs(p.y + p.h - L.y) <= 2.5; }
-  const ONLIFT = { walker: 1, guard: 1, div0: 1, moji: 1, bucket: 1, turret: 1 }; // リフトに のって、いっしょに はこばれる てき(重さのある ある行の てき)
+  const ONLIFT = { walker: 1, div0: 1, bucket: 1, turret: 1 }; // リフトに のって、いっしょに はこばれる てき(重さのある ある行の てき)
   function updateLifts(dt) {
     const p = G.p;
     for (const L of G.lifts) {
@@ -423,7 +423,7 @@
     p.ground = boxHitsSolid(p.x, p.y + 1, p.w, p.h) && p.vy >= 0;
     if (ENER) { // もろいブロックは、のってから0.45びょうで、くずれる
       const stand = new Set();
-      if (p.ground) { const fy = Math.floor((p.y + p.h + 1) / T); for (let tx = Math.floor(p.x / T); tx <= Math.floor((p.x + p.w - 1) / T); tx++) if (isFragile(tx, fy) && G.lock[fy][tx] !== 1) { const k = tx + ',' + fy; stand.add(k); G.crumb[k] = (G.crumb[k] || 0) + dt; if (G.crumb[k] > .45) { breakCrack(tx, fy); delete G.crumb[k]; } } }
+      if (p.ground) { const fy = Math.floor((p.y + p.h + 1) / T); for (let tx = Math.floor(p.x / T); tx <= Math.floor((p.x + p.w - 1) / T); tx++) if (isFragile(tx, fy) && G.lock[fy][tx] !== LOCK_ID.PLAYER) { const k = tx + ',' + fy; stand.add(k); G.crumb[k] = (G.crumb[k] || 0) + dt; if (G.crumb[k] > .45) { breakCrack(tx, fy); delete G.crumb[k]; } } }
       for (const k of Object.keys(G.crumb)) if (!stand.has(k)) { G.crumb[k] -= dt; if (G.crumb[k] <= 0) delete G.crumb[k]; }
     }
     if (p.ground && !p.wasGround) { p.squash = .3; SFX.land(); const hard = Math.min(1, Math.max(0, (p.impact || 0) - 120) / 280); spawnDust(p.x + 5, p.y + 14, 4 + Math.round(hard * 6), 28 + hard * 30); if (hard > .6) G.shake = Math.max(G.shake, 1.5); }
@@ -471,20 +471,17 @@
     const p = G.p, b = attackBox();
     // ひびわれ・きいろ(もろい)ブロックはこわれる
     const x0 = Math.floor(b.x / T), x1 = Math.floor((b.x + b.w - 1) / T), y0 = Math.floor(b.y / T), y1 = Math.floor((b.y + b.h - 1) / T);
-    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (isFragile(tx, ty) && G.lock[ty][tx] !== 1) breakCrack(tx, ty);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (isFragile(tx, ty) && G.lock[ty][tx] !== LOCK_ID.PLAYER) breakCrack(tx, ty);
     for (const e of G.enemies) {
       if (e.dead || e.hidden || p.atkHit.has(e)) continue;
       if (!overlap(b.x, b.y, b.w, b.h, e.x, e.y, e.w, e.h)) continue;
       p.atkHit.add(e);
-      if (e.type === 'guard' && !p.pogo && ((p.face > 0 && e.dir < 0) || (p.face < 0 && e.dir > 0))) { // たてでふせがれる
-        SFX.bad(); spawnParts(e.x + 6, e.y + 6, 4, '#93A0B8'); p.vx = -p.face * 60; continue;
-      }
       damageEnemy(e, 1);
       if (p.pogo) { p.vy = -250; p.free = true; p.dashAvail = true; p.pogo = false; }
     }
   }
   function breakLinka(e) { // リンカちゃんが こわれる: 一瞬 おどろいた 顔→ から(てんせん)→ さんしょうさきが ある かぎり すぐ さいせい
-    e.crkOn = false; if (G.lock[e.gy][e.gx] === 2) G.lock[e.gy][e.gx] = 0; e.surp = .45; e.cool = 1.7; e.empty = true; SFX.hit(); spawnParts(e.gx * T + 8, e.gy * T + 8, 8, '#B07A4F', 70); G.shake = Math.max(G.shake, 2);
+    e.crkOn = false; if (G.lock[e.gy][e.gx] === LOCK_ID.LINKA) G.lock[e.gy][e.gx] = 0; e.surp = .45; e.cool = 1.7; e.empty = true; SFX.hit(); spawnParts(e.gx * T + 8, e.gy * T + 8, 8, '#B07A4F', 70); G.shake = Math.max(G.shake, 2);
   }
   function breakCrack(tx, ty) { G.front[ty][tx] = 0; G.col[ty][tx] = 0; SFX.hit(); spawnParts(tx * T + 8, ty * T + 8, 8, '#B07A4F', 70); G.shake = 3; }
   function damageEnemy(e, n) {
@@ -535,7 +532,7 @@
   // とりかえ職人: はんいの ブロックを、かたほうへ よせて ならべなおす(鋼・磁石・カギ・ひび割れは しきり。ひとや てきの いる ところは そのまま)
   function slideRange(r, axis, dir) {
     const isB = (x, y) => G.front[y][x] === TL.STONE || G.front[y][x] === TL.GLASSED;
-    const wall = (x, y) => { const t = G.front[y][x]; return t === TL.STEEL || t === TL.BASE || t === TL.MAGNET || t === TL.CRACK || !!G.lock[y][x]; };
+    const wall = (x, y) => { const t = G.front[y][x]; return isWallT(t) || t === TL.MAGNET || t === TL.CRACK || !!G.lock[y][x]; };
     const lines = axis === 'x' ? (r.y1 - r.y0 + 1) : (r.x1 - r.x0 + 1), len = axis === 'x' ? (r.x1 - r.x0 + 1) : (r.y1 - r.y0 + 1);
     let moved = 0;
     for (let li = 0; li < lines; li++) {
@@ -582,6 +579,39 @@
     save.seenEnemies[type] = true; persist();
     const d = DEX.find(x => x[0] === type); if (d && UI.toast) UI.toast('てき図鑑に のったよ：' + d[1], 2600);
   }
+  // リンカちゃん: あるかない。とおくでは ただの ブロック→ちかいと とじた目→かなり ちかいと 目が あいて こちらを 目で おう
+  function updateFake(e, dt, p) {
+    const dx = (p.x + 5) - (e.x + 7), dy = (p.y + 7) - (e.y + 7), d = Math.hypot(dx, dy);
+    if (!p.dead && d < 72) e.bt = e.bt == null ? 0 : e.bt + dt; else e.bt = null; // エナーが ちかづいた ときだけ、まばたきする(ちかづいた しゅんかんから)
+    e.look = 2; e.ex = dx; e.ey = dy; if (e.rx !== undefined && e.ry !== undefined) { e.ex = (e.rx * T + 8) - (e.x + 7); e.ey = (e.ry * T + 8) - (e.y + 7); } /* ひとみは、まねしている ブロックの ほうを むく */ // いつも 目が あいている(ぱちくりは えがくときに)
+    if (e.rx !== undefined && inb(e.rx, e.ry) && (e.rx !== e.gx || e.ry !== e.gy)) { const rt = G.front[e.ry][e.rx]; if (isBlockT(rt) && blockVisible(e.rx, e.ry)) { e.c = rt === TL.CRACK ? 4 : G.col[e.ry][e.rx]; e.mag = rt === TL.MAGNET; e.rtT = 0; } else if (rt === TL.STEEL) { e.rtT = rt; e.mag = false; } }
+    if (e.surp > 0) e.surp -= dt;
+    if (e.cool > 0) { e.cool -= dt; e.empty = true; if (e.cool <= 0) { e.cool = 0; spawnParts(e.gx * T + 8, e.gy * T + 8, 7, '#FFFFFF', 45); SFX.place(); } } // こわれて いる あいだ(さいせいまち)
+    else if (e.crkOn && G.front[e.gy][e.gx] === 0) breakLinka(e); // ひびわれの かたちで ふまれる/ダッシュ/たまで こわれた
+    if (e.rx !== undefined && !(e.cool > 0)) { // さんしょうさきに ブロックが なければ、リンカちゃんも 「から」(てんせんの わくと 目だけ。とおりぬけられる)。ブロックが できたら かたまる
+      const rT = inb(e.rx, e.ry) ? G.front[e.ry][e.rx] : 0, rC = inb(e.rx, e.ry) ? G.col[e.ry][e.rx] : 0, rSolid = rT === TL.STEEL; // はがねも まねできる
+      const has = inb(e.rx, e.ry) && (rSolid || (isBlockT(rT) && blockVisible(e.rx, e.ry)));
+      if (has && e.empty && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) e.empty = false; else if (!has) e.empty = true; // ひとが なかに いる あいだは かたまらない
+      // 磁石を まねして いる ときは、ほんとうの 磁石(G.frontの MAGNET)に なる。磁石と おなじ うごき(はがねに ひきよせられる)を する
+      const refMag = has && G.front[e.ry][e.rx] === TL.MAGNET;
+      if (e.magOn && G.front[e.gy][e.gx] !== TL.MAGNET) { e.magOn = false; if (G.lock[e.gy][e.gx] === LOCK_ID.LINKA) G.lock[e.gy][e.gx] = 0; }
+      if (e.magOn && !refMag) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.magOn = false; }
+      else if (!e.magOn && refMag && !e.empty && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.MAGNET; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.magOn = true; }
+      // ひびわれブロックを まねして いる ときは、ほんとうの ひびわれブロックに なる(ふんだり ダッシュで こわれる)
+      const refCrk = has && (G.front[e.ry][e.rx] === TL.CRACK || ((G.front[e.ry][e.rx] === TL.STONE || G.front[e.ry][e.rx] === TL.GLASSED) && G.col[e.ry][e.rx] === 4));
+      if (e.crkOn && !refCrk) { if (G.front[e.gy][e.gx] === TL.STONE) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; } G.lock[e.gy][e.gx] = 0; e.crkOn = false; }
+      else if (!e.crkOn && refCrk && !e.empty && !e.magOn && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.STONE; G.col[e.gy][e.gx] = 4; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.crkOn = true; }
+      // はがね・マグマ(赤)・氷(青)も、ほんとうの ブロックに なる(はがね→磁石を ひきよせる、マグマ→ふれると いたい、赤と氷→となりあうと とける)
+      const rlWant = !has ? null : rSolid ? { t: rT, c: 0 } : ((rT === TL.STONE || rT === TL.GLASSED) && (rC === 1 || rC === 2)) ? { t: rT, c: rC } : null, rlKey = rlWant ? rlWant.t + ':' + rlWant.c : '';
+      if (e.rlOn && (G.front[e.gy][e.gx] === 0 || G.lock[e.gy][e.gx] !== LOCK_ID.LINKA)) { e.rlOn = false; e.rlK = ''; }
+      if (e.rlOn && rlKey !== e.rlK) { if (rlWant) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; e.rlK = rlKey; } else { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.rlOn = false; e.rlK = ''; } }
+      else if (!e.rlOn && rlWant && !e.empty && !e.magOn && !e.crkOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.rlOn = true; e.rlK = rlKey; }
+    } // さんしょうさきの ブロックと おなじ いろ(しゅるい)に かわる
+    // (となりの あつい ブロックで にげる うごきは なくなった)
+    const tx0 = e.gx * T + 1, ty0 = e.gy * T + 2;
+    { const mvm = e.magOn ? G.mgs.find(m => m.cells.some(c => c[0] === e.gx && c[1] === e.gy)) : null; e.x = tx0 + (mvm ? mvm.dx * mvm.off * T : 0); e.y = ty0 + (mvm ? mvm.dy * mvm.off * T : 0); } // うごく 磁石に ついて いく
+    if (e.mv > 0) { e.mv -= dt; const k = Math.max(0, e.mv / .5); if (Math.random() < dt * 40) { const sd = Math.random() < .5 ? -1 : 1; G.parts.push({ x: e.x + 7 + sd * 5, y: e.y + 3, vx: sd * (25 + Math.random() * 35), vy: -50 - Math.random() * 40, g: 260, s: 2, life: .45 + Math.random() * .25, col: Math.random() < .5 ? '#8FD0FF' : '#D6EEFF' }); } e.x = tx0 - e.fdx * T * k; e.y = ty0 - e.fdy * T * k; if (e.mv <= 0) { e.mv = 0; e.x = tx0; e.y = ty0; } }
+  }
   function updateEnemies(dt) {
     const p = G.p;
     for (const e of G.enemies) {
@@ -589,56 +619,20 @@
       e.hidden = hiddenAt(Math.floor((e.x + e.w / 2) / T), Math.floor((e.y + e.h / 2) / T)); // かくしたぎょう・れつのてきは、そこにいない扱い
       e.t += dt; if (e.flash > 0) e.flash -= dt;
       if (e.hidden) continue;
-      if (!save.seenEnemies || !save.seenEnemies[e.type]) { if (e.type === 'moji' ? e.awake : e.type === 'fake' ? (Math.abs(p.x - e.x) < 150 && Math.abs(p.y - e.y) < 100) : (Math.abs(p.x - e.x) < 150 && Math.abs(p.y - e.y) < 100)) seeEnemy(e.type); } // てき図鑑に のる
+      if (!save.seenEnemies || !save.seenEnemies[e.type]) { if (Math.abs(p.x - e.x) < 150 && Math.abs(p.y - e.y) < 100) seeEnemy(e.type); } // てき図鑑に のる
       if (e.stun > 0) { e.stun -= dt; continue; }
-      if (e.type === 'fake') { // リンカちゃん: あるかない。とおくでは ただの ブロック→ちかいと とじた目→かなり ちかいと 目が あいて こちらを 目で おう
-        const dx = (p.x + 5) - (e.x + 7), dy = (p.y + 7) - (e.y + 7), d = Math.hypot(dx, dy);
-        if (!p.dead && d < 72) e.bt = e.bt == null ? 0 : e.bt + dt; else e.bt = null; // エナーが ちかづいた ときだけ、まばたきする(ちかづいた しゅんかんから)
-        e.look = 2; e.ex = dx; e.ey = dy; if (e.rx !== undefined && e.ry !== undefined) { e.ex = (e.rx * T + 8) - (e.x + 7); e.ey = (e.ry * T + 8) - (e.y + 7); } /* ひとみは、まねしている ブロックの ほうを むく */ // いつも 目が あいている(ぱちくりは えがくときに)
-        if (e.rx !== undefined && inb(e.rx, e.ry) && (e.rx !== e.gx || e.ry !== e.gy)) { const rt = G.front[e.ry][e.rx]; if (isBlockT(rt) && blockVisible(e.rx, e.ry)) { e.c = rt === TL.CRACK ? 4 : G.col[e.ry][e.rx]; e.mag = rt === TL.MAGNET; e.rtT = 0; } else if (rt === TL.STEEL) { e.rtT = rt; e.mag = false; } }
-        if (e.surp > 0) e.surp -= dt;
-        if (e.cool > 0) { e.cool -= dt; e.empty = true; if (e.cool <= 0) { e.cool = 0; spawnParts(e.gx * T + 8, e.gy * T + 8, 7, '#FFFFFF', 45); SFX.place(); } } // こわれて いる あいだ(さいせいまち)
-        else if (e.crkOn && G.front[e.gy][e.gx] === 0) breakLinka(e); // ひびわれの かたちで ふまれる/ダッシュ/たまで こわれた
-        if (e.rx !== undefined && !(e.cool > 0)) { // さんしょうさきに ブロックが なければ、リンカちゃんも 「から」(てんせんの わくと 目だけ。とおりぬけられる)。ブロックが できたら かたまる
-          const rT = inb(e.rx, e.ry) ? G.front[e.ry][e.rx] : 0, rC = inb(e.rx, e.ry) ? G.col[e.ry][e.rx] : 0, rSolid = rT === TL.STEEL; // はがねも まねできる
-          const has = inb(e.rx, e.ry) && (rSolid || (isBlockT(rT) && blockVisible(e.rx, e.ry)));
-          if (has && e.empty && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) e.empty = false; else if (!has) e.empty = true; // ひとが なかに いる あいだは かたまらない
-          // 磁石を まねして いる ときは、ほんとうの 磁石(G.frontの MAGNET)に なる。磁石と おなじ うごき(はがねに ひきよせられる)を する
-          const refMag = has && G.front[e.ry][e.rx] === TL.MAGNET;
-          if (e.magOn && G.front[e.gy][e.gx] !== TL.MAGNET) { e.magOn = false; if (G.lock[e.gy][e.gx] === 2) G.lock[e.gy][e.gx] = 0; }
-          if (e.magOn && !refMag) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.magOn = false; }
-          else if (!e.magOn && refMag && !e.empty && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.MAGNET; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 2; e.magOn = true; }
-          // ひびわれブロックを まねして いる ときは、ほんとうの ひびわれブロックに なる(ふんだり ダッシュで こわれる)
-          const refCrk = has && (G.front[e.ry][e.rx] === TL.CRACK || ((G.front[e.ry][e.rx] === TL.STONE || G.front[e.ry][e.rx] === TL.GLASSED) && G.col[e.ry][e.rx] === 4));
-          if (e.crkOn && !refCrk) { if (G.front[e.gy][e.gx] === TL.STONE) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; } G.lock[e.gy][e.gx] = 0; e.crkOn = false; }
-          else if (!e.crkOn && refCrk && !e.empty && !e.magOn && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.STONE; G.col[e.gy][e.gx] = 4; G.lock[e.gy][e.gx] = 2; e.crkOn = true; }
-          // はがね・マグマ(赤)・氷(青)も、ほんとうの ブロックに なる(はがね→磁石を ひきよせる、マグマ→ふれると いたい、赤と氷→となりあうと とける)
-          const rlWant = !has ? null : rSolid ? { t: rT, c: 0 } : ((rT === TL.STONE || rT === TL.GLASSED) && (rC === 1 || rC === 2)) ? { t: rT, c: rC } : null, rlKey = rlWant ? rlWant.t + ':' + rlWant.c : '';
-          if (e.rlOn && (G.front[e.gy][e.gx] === 0 || G.lock[e.gy][e.gx] !== 2)) { e.rlOn = false; e.rlK = ''; }
-          if (e.rlOn && rlKey !== e.rlK) { if (rlWant) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; e.rlK = rlKey; } else { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.rlOn = false; e.rlK = ''; } }
-          else if (!e.rlOn && rlWant && !e.empty && !e.magOn && !e.crkOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; G.lock[e.gy][e.gx] = 2; e.rlOn = true; e.rlK = rlKey; }
-        } // さんしょうさきの ブロックと おなじ いろ(しゅるい)に かわる
-        // (となりの あつい ブロックで にげる うごきは なくなった)
-        const tx0 = e.gx * T + 1, ty0 = e.gy * T + 2;
-        { const mvm = e.magOn ? G.mgs.find(m => m.cells.some(c => c[0] === e.gx && c[1] === e.gy)) : null; e.x = tx0 + (mvm ? mvm.dx * mvm.off * T : 0); e.y = ty0 + (mvm ? mvm.dy * mvm.off * T : 0); } // うごく 磁石に ついて いく
-        if (e.mv > 0) { e.mv -= dt; const k = Math.max(0, e.mv / .5); if (Math.random() < dt * 40) { const sd = Math.random() < .5 ? -1 : 1; G.parts.push({ x: e.x + 7 + sd * 5, y: e.y + 3, vx: sd * (25 + Math.random() * 35), vy: -50 - Math.random() * 40, g: 260, s: 2, life: .45 + Math.random() * .25, col: Math.random() < .5 ? '#8FD0FF' : '#D6EEFF' }); } e.x = tx0 - e.fdx * T * k; e.y = ty0 - e.fdy * T * k; if (e.mv <= 0) { e.mv = 0; e.x = tx0; e.y = ty0; } }
-      }
-      if (e.type === 'moji' && !e.awake) { // ぎたい中: ちかづくと しょうたいを あらわす
-        if (Math.abs(p.x + 5 - (e.x + 6)) < 46 && Math.abs(p.y - e.y) < 30 && !p.dead) { e.awake = true; e.t = 0; SFX.bad(); spawnParts(e.x + 6, e.y + 4, 8, '#fff', 60); G.shake = Math.max(G.shake, 2); }
-        continue;
-      }
+      if (e.type === 'fake') updateFake(e, dt, p); // リンカちゃん(くわしくは updateFake)
       if (e.type === 'autofill') {
         e.dir = e.d; e.cd -= dt;
         if (e.cd <= 0) { const tg = fillTarget(e); e.cd = e.rate; if (tg && e.made < e.max && fillWindowCount(e) < e.cap && !cellBlocked(tg[0], tg[1])) {
           const below = G.front[tg[1]][Math.floor((e.x + e.w / 2) / T)], sc = isBlockT(below) ? G.col[tg[1]][Math.floor((e.x + e.w / 2) / T)] : 0;
           G.front[tg[1]][tg[0]] = TL.STONE; G.col[tg[1]][tg[0]] = e.c !== undefined ? e.c : (sc === GLASS ? 0 : sc); G.lock[tg[1]][tg[0]] = 0; e.made++; SFX.place(); spawnParts(tg[0] * T + 8, tg[1] * T + 8, 6, e.c !== undefined ? AF_COL[e.c] : '#70AD47', 40); } }
       }
-      if (e.type === 'walker' || e.type === 'guard' || e.type === 'div0' || e.type === 'moji' || e.type === 'fake' || e.type === 'bucket') {
+      if (e.type === 'walker' || e.type === 'div0' || e.type === 'fake' || e.type === 'bucket') {
         // おもさとあるぎょう(縁やかべで折り返す)
         if (e.type !== 'fake') { e.vy = (e.vy || 0) + 900 * dt; if (moveY(e, e.vy * dt)) e.vy = 0; } // リンカちゃんは その場に ある
-        const spd = e.spdc ? e.spdc * T : e.type === 'guard' ? 22 : e.type === 'div0' ? 18 : e.type === 'moji' ? 36 : 28;
+        const spd = e.spdc ? e.spdc * T : e.type === 'div0' ? 18 : 28;
         if (e.lim) { const mc = (e.x + e.w / 2) / T; if (mc < e.lim[0] + .5) e.dir = 1; else if (mc > e.lim[1] + .5) e.dir = -1; } // 行ったり来たりの はんい(マス)
-        if (e.type === 'moji') e.dir = (p.x + 5 > e.x + 6) ? 1 : -1;
         if (e.type === 'div0') { const dxp = (p.x + 5) - (e.x + 6); if (Math.abs(dxp) > 3) e.dir = dxp > 0 ? 1 : -1; } // ゼロジョさんは エナーを おいかける
         const ahead = e.dir > 0 ? e.x + e.w + 2 : e.x - 2;
         const floorAhead = solidCell(Math.floor(ahead / T), Math.floor((e.y + e.h + 2) / T)) || G.lifts.some(L => liftOn(L) && ahead >= L.x && ahead < L.x + L.w && Math.abs(e.y + e.h - L.y) <= 4); // リフトの上も ゆか
@@ -672,7 +666,7 @@
       }
       // 接触ダメージ・ダッシュ攻撃
       if (!p.dead && e.type !== 'fake' && overlap(p.x, p.y, p.w, p.h, e.x, e.y, e.w, e.h)) {
-        if (p.dashT > 0 && (e.type === 'guard' || e.type === 'walker' || e.type === 'flyer' || e.type === 'moji')) { if (e.type === 'guard') { e.stun = .8; } damageEnemy(e, 1); p.dashT = 0; p.vx = -p.face * 60; }
+        if (p.dashT > 0 && (e.type === 'walker' || e.type === 'flyer')) { damageEnemy(e, 1); p.dashT = 0; p.vx = -p.face * 60; }
         else if (p.vy > 60 && p.y + p.h - 6 < e.y + 4 && e.type !== 'turret' && e.type !== 'div0' && e.type !== 'circ') { damageEnemy(e, 1); p.vy = -240; p.hover = TU.HOVER_T; p.free = true; p.dashAvail = true; } // ふみつけ
         else hurtPlayer(e);
       }
@@ -681,7 +675,7 @@
       b.x += b.vx * dt;
       if (b.del) { // DELの たま: 茶ブロック→ひびわれ、ひびわれ→きえる
         const bx = Math.floor((b.x + (b.vx > 0 ? b.w : 0)) / T), by = Math.floor((b.y + 2) / T);
-        if (inb(bx, by) && blockVisible(bx, by) && G.lock[by][bx] !== 1) {
+        if (inb(bx, by) && blockVisible(bx, by) && G.lock[by][bx] !== LOCK_ID.PLAYER) {
           if (isFragile(bx, by)) { breakCrack(bx, by); b.dead = true; }
           else if ((G.front[by][bx] === TL.STONE || G.front[by][bx] === TL.GLASSED) && G.col[by][bx] === 0) { G.col[by][bx] = 4; SFX.hit(); spawnParts(bx * T + 8, by * T + 8, 5, '#B07A4F', 50); b.dead = true; }
         }
@@ -748,7 +742,7 @@
   // ===== なおす(Excelのしくみ) =====
   const key = (x, y) => x + ',' + y;
   const isBlk = (x, y) => isBlockT(G.front[y][x]);
-  const isFixedCell = (x, y) => { const t = G.front[y][x]; return t === TL.STEEL || t === TL.BASE || !!G.lock[y][x]; }; // はがね・きじゅんブロック・まもったブロック
+  const isFixedCell = (x, y) => { const t = G.front[y][x]; return isWallT(t) || !!G.lock[y][x]; }; // はがね・きじゅんブロック・まもったブロック
   const isMovable = (x, y) => isBlk(x, y) && !G.lock[y][x];
   function actorRects() {
     const r = [{ x: G.p.x, y: G.p.y, w: G.p.w, h: G.p.h }];
@@ -887,7 +881,7 @@
     return { ok: true, cost: costOf('filter'), run() { G.filter = c; } };
   }
   function planProtect(r, on) {
-    const cells = []; rectEach(r, (x, y) => { if (on ? (isBlk(x, y) && !G.lock[y][x]) : G.lock[y][x] === 1) cells.push([x, y]); });
+    const cells = []; rectEach(r, (x, y) => { if (on ? (isBlk(x, y) && !G.lock[y][x]) : G.lock[y][x] === LOCK_ID.PLAYER) cells.push([x, y]); });
     if (!cells.length) return fail(on ? '保護できるブロックがありません' : '保護されたブロックがありません', { rects: [r] });
     return { ok: true, cost: costOf(on ? 'protect' : 'unprotect'), rects: [r], hl: cells, run() { for (const [x, y] of cells) G.lock[y][x] = on ? 1 : 0; } };
   }
@@ -912,7 +906,7 @@
     if (colOfX(G.flag.x) === w - 1) return fail('ゴールがはみ出します', { cols: [x] });
     return { ok: true, cost: costOf('insCol'), cols: [x], run() {
       for (let y = 0; y < h; y++) {
-        const leftSteel = G.front[y][x - 1] === TL.STEEL || G.front[y][x - 1] === TL.BASE;
+        const leftSteel = isWallT(G.front[y][x - 1]);
         for (let xx = w - 1; xx > x; xx--) { G.front[y][xx] = G.front[y][xx - 1]; G.col[y][xx] = G.col[y][xx - 1]; G.lock[y][xx] = G.lock[y][xx - 1]; }
         G.front[y][x] = leftSteel ? G.front[y][x - 1] : 0; G.col[y][x] = 0; G.lock[y][x] = 0;
       }
@@ -926,7 +920,7 @@
     if (colOfX(G.flag.x) === x) return fail('ゴールがある列は消せません', { cols: [x] });
     return { ok: true, cost: costOf('delCol'), cols: [x], run() {
       for (let y = 0; y < h; y++) {
-        const lastSteel = G.front[y][w - 1] === TL.STEEL || G.front[y][w - 1] === TL.BASE;
+        const lastSteel = isWallT(G.front[y][w - 1]);
         for (let xx = x; xx < w - 1; xx++) { G.front[y][xx] = G.front[y][xx + 1]; G.col[y][xx] = G.col[y][xx + 1]; G.lock[y][xx] = G.lock[y][xx + 1]; }
         G.front[y][w - 1] = lastSteel ? G.front[y][w - 1] : 0; G.col[y][w - 1] = 0; G.lock[y][w - 1] = 0;
       }
@@ -1133,7 +1127,7 @@
   // ===== ギミック: マグマ(赤)と氷(青)が たて・よこに となりあうと、どちらも ふつうの(茶色の)ブロックに なる =====
   function meltCheck() {
     const lv = G.level; if (!lv || G.edit.on) return;
-    const kind = (tx, ty) => { if (!inb(tx, ty) || G.lock[ty][tx] === 2) return -1; const t = G.front[ty][tx]; if ((t !== TL.STONE && t !== TL.GLASSED) || !blockVisible(tx, ty)) return -1; const c = G.col[ty][tx]; return c === 1 || c === 2 ? c : -1; };
+    const kind = (tx, ty) => { if (!inb(tx, ty) || G.lock[ty][tx] === LOCK_ID.LINKA) return -1; const t = G.front[ty][tx]; if ((t !== TL.STONE && t !== TL.GLASSED) || !blockVisible(tx, ty)) return -1; const c = G.col[ty][tx]; return c === 1 || c === 2 ? c : -1; };
     const hit = new Set();
     for (let ty = 0; ty < lv.h; ty++) for (let tx = 0; tx < lv.w; tx++) {
       if (kind(tx, ty) !== 1) continue;
@@ -1332,19 +1326,19 @@
     }
   }
   function drawTile(t, x, y, tx, ty) {
-    if (t === TL.MAGNET) { if ((G.hideRow.has(ty) || G.hideCol.has(tx)) && !G.lock[ty][tx]) return; const mv = G.mgs.find(m => m.cells.some(c => c[0] === tx && c[1] === ty)); drawMagnet(Math.round(x + (mv ? mv.dx * mv.off * T : 0)), Math.round(y + (mv ? mv.dy * mv.off * T : 0))); if (G.lock[ty][tx] === 1 && SOLID) drawLock(x, y); return; }
+    if (t === TL.MAGNET) { if ((G.hideRow.has(ty) || G.hideCol.has(tx)) && !G.lock[ty][tx]) return; const mv = G.mgs.find(m => m.cells.some(c => c[0] === tx && c[1] === ty)); drawMagnet(Math.round(x + (mv ? mv.dx * mv.off * T : 0)), Math.round(y + (mv ? mv.dy * mv.off * T : 0))); if (G.lock[ty][tx] === LOCK_ID.PLAYER && SOLID) drawLock(x, y); return; }
     if (isBlockT(t)) {
       if ((G.hideRow.has(ty) || G.hideCol.has(tx)) && !G.lock[ty][tx]) return;
       const faded = G.filter !== null && G.col[ty][tx] !== G.filter && !G.lock[ty][tx];
       drawBlock(t, G.col[ty][tx], x, y, !solidCell(tx, ty - 1), !solidCell(tx, ty + 1), faded ? .28 : undefined, tx * 7 + ty * 13);
-      if (G.lock[ty][tx] === 1 && SOLID) drawLock(x, y);
-      else if (G.lock[ty][tx] === 1) { ctx.fillStyle = '#1F2A44'; ctx.fillRect(x + 9, y + 1, 6, 7); icon(LOCK, x + 10, y + 2, '#F5C842'); }
+      if (G.lock[ty][tx] === LOCK_ID.PLAYER && SOLID) drawLock(x, y);
+      else if (G.lock[ty][tx] === LOCK_ID.PLAYER) { ctx.fillStyle = '#1F2A44'; ctx.fillRect(x + 9, y + 1, 6, 7); icon(LOCK, x + 10, y + 2, '#F5C842'); }
     } else if (t === TL.STEEL) {
       ctx.drawImage(GFX.metal(), x, y);
     } else if (t === TL.BASE) { // ワールドの きじゅんブロック: となりの きじゅんブロックと くっついて つながる(タイルマップ)
       const nb = (a, b) => !inb(a, b) || G.front[b][a] === TL.BASE;
       const m = (nb(tx, ty - 1) ? 1 : 0) | (nb(tx + 1, ty) ? 2 : 0) | (nb(tx, ty + 1) ? 4 : 0) | (nb(tx - 1, ty) ? 8 : 0) | (nb(tx + 1, ty - 1) ? 16 : 0) | (nb(tx + 1, ty + 1) ? 32 : 0) | (nb(tx - 1, ty + 1) ? 64 : 0) | (nb(tx - 1, ty - 1) ? 128 : 0);
-      if (window.drawBaseTile) window.drawBaseTile(ctx, x, y, m, G.level.bg2, T, window.lookOf(G.level), tx * 7 + ty * 13); else { ctx.fillStyle = '#3F4A6B'; ctx.fillRect(x, y, T, T); } // base_tile.js が まだ よみこまれていない(古い キャッシュ)ときの ほけん
+      if (window.drawBaseTile) window.drawBaseTile(ctx, x, y, m, G.level.bg2, T, (window.lookOf ? window.lookOf(G.level) : (G.level.world | 0)), tx * 7 + ty * 13); else { ctx.fillStyle = '#3F4A6B'; ctx.fillRect(x, y, T, T); } // base_tile.js が まだ よみこまれていない(古い キャッシュ)ときの ほけん
     }
   }
   // レール(いったりきたりするみち)は、うすくみせる。リフトは、矢印つきのみどりのいた
@@ -1410,13 +1404,6 @@
     ctx.globalAlpha = a; ctx.drawImage(im, dx, dy, w, h); ctx.globalAlpha = 1;
     if (!G.cleared && Math.sin(G.t * 2 + 1) > .94) { ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(cx + 6), dy + 1, 3, 1); ctx.fillRect(Math.round(cx + 7), dy, 1, 3); }
   }
-  // セルくん(ぎたい): しろい シートに とけこむ、ほとんど みえない 文字。ほんの すこし、ゆらぐ
-  function drawMojiHint(e, cx, cy) {
-    const x = Math.round(e.x + 6 - cx), y = Math.round(e.y + 7 - cy), a = .8 + .2 * Math.sin(e.t * 2.2);
-    ctx.save(); ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(165,190,230,' + (a * .85) + ')'; ctx.fillText('あ', x + 1, y + 1);
-    ctx.fillStyle = 'rgba(250,251,255,' + a + ')'; ctx.fillText('あ', x, y); ctx.restore();
-  }
   // リンカちゃん: とおくでは ふつうの ブロック。ちかづくと とじた目、かなり ちかづくと 目が あいて こちらを おう。へんしゅう中は しょうたいが わからない
   function drawFake(e, cx, cy) {
     const hotMv = e.mv > 0; // あつがって にげている ところ: 目を 見開いて、ぶるぶる ふるえる
@@ -1470,9 +1457,8 @@
     for (const e of G.enemies) {
       if (e.dead || e.hidden) continue;
       const fr = Math.floor(e.t * 4) % 2, flip = e.dir > 0;
-      if (e.type === 'moji' && !e.awake) { drawMojiHint(e, cx, cy); continue; }
       if (e.type === 'fake') { drawFake(e, cx, cy); continue; }
-      const name = e.type === 'walker' ? (EXCEL ? 'walker' + (((G.level.world | 0) + 5) % 6) : 'walker') : e.type === 'guard' ? 'guard' : e.type === 'flyer' ? 'flyer' : (e.type === 'div0' || e.type === 'autofill' || e.type === 'moji' || e.type === 'shuffler' || e.type === 'circ' || e.type === 'condfmt' || e.type === 'bucket') ? (EXCEL ? (e.type === 'autofill' && e.c !== undefined ? 'autofill' + e.c : e.type === 'bucket' ? 'bucket' + e.c : e.type) : 'walker') : 'turret';
+      const name = e.type === 'walker' ? (EXCEL ? 'walker' + (((G.level.world | 0) + 5) % 6) : 'walker') : e.type === 'flyer' ? 'flyer' : (e.type === 'div0' || e.type === 'autofill' || e.type === 'shuffler' || e.type === 'circ' || e.type === 'condfmt' || e.type === 'bucket') ? (EXCEL ? (e.type === 'autofill' && e.c !== undefined ? 'autofill' + e.c : e.type === 'bucket' ? 'bucket' + e.c : e.type) : 'walker') : 'turret';
       const fi = name === 'turret' ? (e.press > 0 || e.tele ? 1 : 0) : name === 'guard' ? 0 : fr;
       if (e.type === 'circ') { // みちすじ(うすい てんせん)
         const lp = e.loop; ctx.strokeStyle = 'rgba(47,62,107,.32)'; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.strokeRect(lp.x0 * T + 8 - cx + .5, lp.y0 * T + 8 - cy + .5, (lp.x1 - lp.x0) * T, (lp.y1 - lp.y0) * T); ctx.setLineDash([]);
@@ -2278,7 +2264,7 @@
     if (t === TL.MAGNET) return r('magnet', ...rc);
     if (t === TL.STONE || t === TL.GLASSED) {
       const ci = G.col[ty][tx], k = COLORS[ci] || COLORS[0]; let desc = k.fx + (t === TL.GLASSED ? '（色をつけた ガラス）' : '');
-      if (G.lock[ty][tx] === 1) desc += '。まもられていて、へんしゅうや フィルターが きかない';
+      if (G.lock[ty][tx] === LOCK_ID.PLAYER) desc += '。まもられていて、へんしゅうや フィルターが きかない';
       return { name: k.n + 'ブロック', desc, rect: rc };
     }
     return null;
