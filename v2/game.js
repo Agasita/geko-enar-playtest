@@ -437,6 +437,7 @@
     for (const L of G.lifts) if (L.col === 1 && liftOn(L) && overlap(p.x - 1, p.y - 1, p.w + 2, p.h + 2, L.x, L.y, L.w, L.h)) hurtPlayer(null, false);
     for (let ty = Math.floor((p.y - 1) / T); ty <= Math.floor((p.y + p.h + 1) / T); ty++) for (let tx = Math.floor((p.x - 1) / T); tx <= Math.floor((p.x + p.w) / T); tx++)
       if (colorAt(tx, ty) === 1 && overlap(p.x - 1, p.y - 1, p.w + 2, p.h + 2, tx * T, ty * T, T, T)) hurtPlayer(null, false);
+    for (const f of G.fakes || []) if (!f.hidden && !f.empty && !f.rlOn && f.c === 1 && f.rx !== undefined && !f.mag && overlap(p.x - 1, p.y - 1, p.w + 2, p.h + 2, f.gx * T, f.gy * T, T, T)) hurtPlayer(null, false); // マグマを まねした リンカちゃん
     // 落した
     if (p.y > G.level.h * T + 40) { killPlayer('fall'); G.hitstop = 0; G.flash = 0; G.shake = 0; }
     p.anim += dt * (Math.abs(p.vx) > 20 ? 1 : 0.4); if (p.squash) p.squash *= .85; if (Math.abs(p.squash) < .01) p.squash = 0;
@@ -1132,7 +1133,7 @@
   // ===== ギミック: マグマ(赤)と氷(青)が たて・よこに となりあうと、どちらも ふつうの(茶色の)ブロックに なる =====
   function meltCheck() {
     const lv = G.level; if (!lv || G.edit.on) return;
-    const kind = (tx, ty) => { if (!inb(tx, ty)) return -1; const t = G.front[ty][tx]; if ((t !== TL.STONE && t !== TL.GLASSED) || !blockVisible(tx, ty)) return -1; const c = G.col[ty][tx]; return c === 1 || c === 2 ? c : -1; };
+    const kind = (tx, ty) => { if (!inb(tx, ty) || G.lock[ty][tx] === 2) return -1; const t = G.front[ty][tx]; if ((t !== TL.STONE && t !== TL.GLASSED) || !blockVisible(tx, ty)) return -1; const c = G.col[ty][tx]; return c === 1 || c === 2 ? c : -1; };
     const hit = new Set();
     for (let ty = 0; ty < lv.h; ty++) for (let tx = 0; tx < lv.w; tx++) {
       if (kind(tx, ty) !== 1) continue;
