@@ -29,6 +29,7 @@
     m.S = (x0, y0, x1, y1) => m.rect(x0, y0, x1, y1, 'S');
     m.wall = (x0, y0, x1, y1, c) => { m.rect(x0, y0, x1, y1, '#'); m.paint(x0, y0, x1, y1, c || 0); };
     def.build(m);
+    if (!front.some(r => r.includes('M'))) for (const r of front) for (let x = 0; x < r.length; x++) if (r[x] === 'S') r[x] = 'B'; // ワールドの きじゅんブロック(磁石の ステージだけ、いままでの 鋼)
     return {
       id: def.id, name: def.name, world: def.world, w, h, tools: def.tools || [], energy: def.energy !== undefined ? def.energy : 0, regen: def.regen,
       front: front.map(r => r.join('')), color, lock,

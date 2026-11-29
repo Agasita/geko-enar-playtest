@@ -168,7 +168,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
 <div id="ctx" role="menu"></div>
 <div id="scrim"></div>
 <script>document.write('<script src="levels.js?t='+Date.now()+'"><\/script>')</script>
-<script src="gfx_snes.js"></script><script src="gfx_excel.js"></script>
+<script src="gfx_snes.js"></script><script src="gfx_excel.js"></script><script src="base_tile.js"></script>
 <script>
 (function () {
   'use strict';
@@ -211,7 +211,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   function blank(w, h) {
     const front = [], color = [], lock = [];
     for (let y = 0; y < h; y++) { front.push(new Array(w).fill('.')); color.push(new Array(w).fill(0)); lock.push(new Array(w).fill(0)); }
-    for (let y = h - 2; y < h; y++) front[y].fill('S');
+    for (let y = h - 2; y < h; y++) front[y].fill('B');
     return { w, h, front, color, lock, ents: [], gems: [], checks: [], sparks: [], lifts: [], switches: [], doors: [], judges: [], start: [2, h - 3], flag: [w - 4, h - 3] };
   }
   function fromLevel(lv) {
@@ -262,6 +262,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
       const c = L.front[y][x], px = x * T, py = y * T; if (c === '.') continue;
       if (c === '#') { SP(blockIm(L.color[y][x]), px, py); if (L.lock[y][x]) SP(GFX.lock(), px + 8 * KS, py + KS); }
       else if (c === 'S') { SP(GFX.metal(), px, py); }
+      else if (c === 'B') { const nb = (a, b) => a < 0 || b < 0 || a >= L.w || b >= L.h || L.front[b][a] === 'B'; const mk = (nb(x, y - 1) ? 1 : 0) | (nb(x + 1, y) ? 2 : 0) | (nb(x, y + 1) ? 4 : 0) | (nb(x - 1, y) ? 8 : 0) | (nb(x + 1, y - 1) ? 16 : 0) | (nb(x + 1, y + 1) ? 32 : 0) | (nb(x - 1, y + 1) ? 64 : 0) | (nb(x - 1, y - 1) ? 128 : 0); window.drawBaseTile(ctx, px, py, mk, th[2], T); }
       else if (c === 'M') { magnetCell(px, py); if (L.lock[y][x]) { ctx.fillStyle = '#1F2A44'; ctx.fillRect(px + T - 9, py + 3, 7, 7); } }
       else if (c === 'c') { SP(crackIm(), px, py); }
     }
@@ -357,6 +358,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     if (k === 'judge') { L.judges = L.judges.filter(j => !(j[0] === x && j[1] === y)); L.judges.push([x, y, $('#f-jt').value, +$('#f-jc').value || 0, +$('#f-id').value || 0]); return; }
     if (k === 'switch') { L.switches = L.switches.filter(s => !(s[0] === x && s[1] === y)); L.switches.push([x, y, +$('#f-id').value || 0]); return; }
     if (k === 'steel') { eraseAt(x, y); L.front[y][x] = 'S'; return; }
+    if (k === 'base') { eraseAt(x, y); L.front[y][x] = 'B'; return; }
     const free = L.front[y][x] === '.';
     if (k === 'ent') { if (!free) return; L.ents = L.ents.filter(e => !(e.x === x && e.y === y)); L.ents.push(Object.assign({ type: cur.type, x, y }, cur.opt || {}, (cur.type === 'autofill' && $('#f-afc') && $('#f-afc').value !== '') ? { c: +$('#f-afc').value } : {})); return; }
     if (k === 'gem') { if (free && !L.gems.some(g => g[0] === x && g[1] === y)) { if (L.gems.length >= 5) { msg('かけらは5個までです（ゲームの枠も5個まで）'); return; } L.gems.push([x, y]); } return; }
@@ -592,7 +594,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   (function () {
     const p = $('#pal'), p2 = $('#pal2');
     COLORS.forEach((c, i) => { const b = addBtn(p, spIcon(blockIm(i)) + c[0] + 'ブロック', { kind: 'block', color: i }); if (i === 0) { b.classList.add('sel'); $('#b-tool').innerHTML = '<small>道具</small>' + b.innerHTML + ' ▸'; } });
-    addBtn(p, spIcon(GFX.metal()) + '鋼（動かない）', { kind: 'steel' }); eraserBtn = addBtn(p, '消しゴム', { kind: 'erase' });
+    addBtn(p, '<span style="display:inline-block;width:14px;height:14px;background:#3F4A6B;border:1px solid #8D97B3;vertical-align:-2px;margin-right:4px"></span>' + 'きじゅん（つながる）', { kind: 'base' }); addBtn(p, spIcon(GFX.metal()) + '鋼（磁石をよぶ）', { kind: 'steel' }); eraserBtn = addBtn(p, '消しゴム', { kind: 'erase' });
     addBtn(p2, '<span class="sw" style="background:#217346"></span>リフト', { kind: 'lift' });
     { const sel = document.createElement('select'); sel.id = 'f-afc'; sel.style.cssText = 'width:100%;margin:4px 0'; sel.innerHTML = '<option value="">フィラーマンが作る色：足もとをまねる</option>' + COLORS.slice(0, 6).map((c, i) => '<option value="' + i + '">フィラーマンが作る色：' + c[0] + '</option>').join(''); p2.appendChild(sel); }
     ENTS.forEach(e => {
@@ -653,7 +655,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   $('#b-undo').onclick = undo;
   $('#b-new').onclick = () => { if (!confirm('新しいステージを作ります（保存していないものは消えます）')) return; editingId = null; loadData(Object.assign(blank(60, 12), { name: 'マイステージ', tools: [], energy: 20 })); msg('新しいステージです'); };
   $('#b-w').onclick = () => { pushUndo(); resize($('#f-w').value, $('#f-h').value); $('#f-w').value = L.w; $('#f-h').value = L.h; };
-  $('#b-floor').onclick = () => { pushUndo(); for (let y = L.h - 2; y < L.h; y++) for (let x = 0; x < L.w; x++) { L.front[y][x] = 'S'; L.color[y][x] = 0; L.lock[y][x] = 0; } draw(); };
+  $('#b-floor').onclick = () => { pushUndo(); for (let y = L.h - 2; y < L.h; y++) for (let x = 0; x < L.w; x++) { L.front[y][x] = 'B'; L.color[y][x] = 0; L.lock[y][x] = 0; } draw(); };
   $('#b-load').onclick = () => { const l = readAll().find(q => q.id === $('#s-saved').value); if (l) { loadData(l); msg('読みこみました'); } };
   $('#b-del').onclick = () => { const id = $('#s-saved').value; if (!id || !confirm(id + ' を消しますか？')) return; writeAll(readAll().filter(l => l.id !== id)); if (editingId === id) editingId = null; refreshSaved(); msg('消しました'); };
   $('#b-base').onclick = () => { const lv = window.LEVELS[+$('#s-base').value]; if (!lv || !confirm(lv.id + ' をひな形にします（今のものは消えます）')) return; editingId = null; loadData(Object.assign({}, lv, { id: null, name: lv.name + 'のコピー', hint: '' })); msg('ひな形を読みこみました（保存すると、新しいステージになります）'); };
