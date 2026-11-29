@@ -220,7 +220,8 @@
   }
   // ワールド1・2の遠景(576×180)。ふだんは絵だけ見える。なおしている間だけ、罫線と うすいセルの色を かさねる。?farbg=0 で むこうに できる
   const FAR = {};
-  if (!/[?&]farbg=0/.test(location.search)) [1, 2].forEach((n) => { const i = new Image(); i.onload = () => { FAR[n] = i; }; i.src = 'assets/bg/world' + n + '.png'; });
+  const FAR_WORLDS = [1, 2, 3]; // 遠景の絵(assets/bg/worldN.png)が できた ワールド。絵を足したら、ここに 番号を足す(576×180 くらい。ステージが長いと ゆっくり ずれる)
+  if (!/[?&]farbg=0/.test(location.search)) FAR_WORLDS.forEach((n) => { const i = new Image(); i.onload = () => { FAR[n] = i; }; i.src = 'assets/bg/world' + n + '.png'; });
   const farOf = (lv) => (lv && FAR[lookOf(lv)]) || null;
   function drawFar(ctx, G, lv, W, H, im) {
     const cx = Math.round(G.cam.x + (G.sx || 0)), cy = Math.round(G.cam.y), T = 16;
