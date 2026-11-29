@@ -2414,13 +2414,13 @@
   })();
 
   // ===== BGMの切りかえ: 画面・ステージ(ワールド)・「なおす」中かどうかで きめる =====
-  const bgmFor = (w) => w === 1 ? 'world1' : w <= 3 ? 'stageA' : w <= 7 ? 'stageB' : 'stageC';
+  const bgmFor = (lv) => 'world' + Math.min(14, Math.max(1, window.lookOf ? window.lookOf(lv) : (lv.world | 0 || 1))); // ワールド(見た目)ごとに 曲が ちがう(1〜14)
   function syncBGM() {
     let name = null, delay = 0.15;
     if (G.mode === 'title' || G.mode === 'opening') name = 'title';
     else if (G.mode === 'select') name = 'select';
     else if (G.mode === 'result') { name = 'select'; delay = 2.4; } // クリアのジングルが おわってから
-    else if (G.mode === 'play' && G.level && !G.cleared) name = (G.p && G.p.dead) ? null : bgmFor(G.level.world | 0); // ミスのあいだは BGMを 止める
+    else if (G.mode === 'play' && G.level && !G.cleared) name = (G.p && G.p.dead) ? null : bgmFor(G.level); // ミスのあいだは BGMを 止める
     BGM.want(name, delay);
     BGM.duck(G.mode === 'play' && ((G.edit && G.edit.on) || (G.p && G.p.dead > 0)));
   }

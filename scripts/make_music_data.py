@@ -11,7 +11,7 @@ import json, os, struct
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PC = {'c': 0, 'd': 2, 'e': 4, 'f': 5, 'g': 7, 'a': 9, 'b': 11}
-QUAL = {'': [0, 4, 7], 'm': [0, 3, 7], '7': [0, 4, 7, 10], 'maj7': [0, 4, 7, 11], 'm7': [0, 3, 7, 10], 'sus4': [0, 5, 7]}
+QUAL = {'dim': [0, 3, 6], '': [0, 4, 7], 'm': [0, 3, 7], '7': [0, 4, 7, 10], 'maj7': [0, 4, 7, 11], 'm7': [0, 3, 7, 10], 'sus4': [0, 5, 7]}
 
 
 def note(s):
@@ -165,6 +165,134 @@ def track(bpm, steps, voices, echo=False, gain=1.0):
     return {'bpm': bpm, 'steps': steps, 'echo': echo, 'gain': gain, 'voices': [[v[0], v[1], flat(v[2])] for v in voices if v[2]]}
 
 
+# ================= ワールド2〜14: ワールドごとの BGM =================
+# 4小節の まとまり(P1・P2・P3)を つくり、 P1 P2 P1 P3 の 16小節に する。
+# 各ワールド: m=(メロディ P1,P2,P3) / c=(コード P1,P2,P3)
+def W(*lines):
+    return [' '.join(l.split()) for l in lines]
+
+
+WORLDS = {}
+# 2 森(G)
+WORLDS[2] = dict(
+    m=(W("d5 - g5 - b5 - a5 g5", "g5 - e5 - b5 - g5 -", "e5 - g5 - c6 - b5 g5", "a5 - f#5 - d5 - - -"),
+       W("b5 - d6 - b5 - g5 -", "e6 - d6 - b5 - g5 b5", "c6 - b5 - a5 - e5 -", "f#5 - a5 - d6 - - -"),
+       W("e6 - d6 - c6 - b5 a5", "a5 - f#5 - a5 - d6 -", "g5 - b5 - d6 - g6 -", "g6 - - - d6 - b5 -")),
+    c=(['G', 'Em', 'C', 'D'], ['G', 'Em', 'Am', 'D'], ['C', 'D', 'G', 'G']))
+# 3 みずうみ(F)
+WORLDS[3] = dict(
+    m=(W("c6 - - - a5 - c6 -", "e6 - - - c6 - a5 -", "d6 - - - c6 - bb5 -", "g5 - bb5 - c6 - - -"),
+       W("a5 - c6 - f6 - e6 c6", "d6 - - - a5 - f5 -", "g5 - bb5 - d6 - c6 bb5", "g5 - - - c6 - - -"),
+       W("d6 - - - c6 - bb5 -", "c6 - e6 - g6 - e6 -", "f6 - - - c6 - a5 -", "f5 - - - - - - -")),
+    c=(['Fmaj7', 'Am7', 'Bbmaj7', 'C'], ['Fmaj7', 'Dm7', 'Gm7', 'C'], ['Bbmaj7', 'C', 'Fmaj7', 'Fmaj7']))
+# 4 夕やけ(D)
+WORLDS[4] = dict(
+    m=(W("f#5 - a5 - d6 - a5 f#5", "d5 - f#5 - b5 - a5 -", "b5 - d6 - b5 - g5 -", "e5 - a5 - c#6 - a5 -"),
+       W("a5 - d6 - f#6 - e6 d6", "d6 - b5 - f#5 - b5 -", "g5 - b5 - e6 - d6 b5", "c#6 - e6 - a5 - - -"),
+       W("b5 - d6 - g6 - f#6 e6", "e6 - c#6 - a5 - c#6 e6", "d6 - a5 - f#5 - a5 -", "d5 - - - - - - -")),
+    c=(['D', 'Bm', 'G', 'A'], ['D', 'Bm', 'Em', 'A7'], ['G', 'A', 'D', 'D']))
+# 5 どうくつ(Am)
+WORLDS[5] = dict(
+    m=(W("a5 - - - - - e5 -", "c6 - - - - - a5 -", "f5 - a5 - c6 - - -", "g5 - - - b5 - d6 -"),
+       W("e6 - - - c6 - a5 -", "d6 - - - a5 - f5 -", "a5 - c6 - f6 - e6 c6", "g#5 - b5 - e6 - - -"),
+       W("c6 - a5 - f5 - a5 -", "b5 - g5 - d5 - g5 -", "a5 - - - c6 - e6 -", "a5 - - - - - - -")),
+    c=(['Am', 'Am', 'Fmaj7', 'G'], ['Am', 'Dm', 'Fmaj7', 'E'], ['Fmaj7', 'G', 'Am', 'Am']))
+# 6 春(C・はずむ)
+WORLDS[6] = dict(
+    m=(W("e5 g5 a5 g5 e5 - d5 -", "d5 g5 b5 g5 d5 - g5 -", "e5 a5 c6 a5 e5 - c5 -", "f5 a5 c6 a5 f5 - a5 -"),
+       W("g5 c6 e6 c6 g5 - e5 -", "g5 b5 d6 b5 g5 - d5 -", "a5 c6 f6 c6 a5 - f5 -", "g5 b5 d6 - g6 - d6 -"),
+       W("e6 - c6 - a5 - c6 -", "c6 - a5 - f5 - a5 -", "d6 - b5 - g5 - b5 d6", "e6 - c6 - g5 - e5 g5")),
+    c=(['C', 'G', 'Am', 'F'], ['C', 'G', 'F', 'G'], ['Am', 'F', 'G', 'C']))
+# 7 夏(G・ミクソリディア)
+WORLDS[7] = dict(
+    m=(W("g5 - b5 d6 g6 - d6 b5", "a5 - c6 f6 a6 - f6 c6", "g5 - c6 e6 g6 - e6 c6", "b5 d6 g6 - d6 b5 g5 -"),
+       W("d6 - g6 - b6 - g6 d6", "c6 - f6 - a6 - f6 c6", "e6 - g6 - c7 - g6 e6", "d6 f#6 a6 - f#6 d6 a5 -"),
+       W("e6 - g6 - b6 - g6 e6", "c6 - e6 - g6 - c7 -", "d6 - b5 - g5 - b5 d6", "g5 - - - - - - -")),
+    c=(['G', 'F', 'C', 'G'], ['G', 'F', 'C', 'D'], ['Em', 'C', 'G', 'G']))
+# 8 秋(Am)
+WORLDS[8] = dict(
+    m=(W("e5 - a5 - c6 - b5 a5", "a5 - c6 - f6 - e6 c6", "e6 - g6 - e6 - c6 g5", "d6 - b5 - g5 - b5 d6"),
+       W("c6 - e6 - a6 - e6 c6", "a5 - c6 - f6 - c6 a5", "d6 - f6 - a6 - f6 d6", "e6 - g#5 - b5 - e6 -"),
+       W("f6 - e6 - c6 - a5 -", "g6 - d6 - b5 - g5 -", "e6 - c6 - a5 - c6 e6", "g#5 - b5 - e6 - - -")),
+    c=(['Am', 'F', 'C', 'G'], ['Am', 'F', 'Dm', 'E'], ['F', 'G', 'Am', 'E']))
+# 9 冬(Em・きらきら)
+WORLDS[9] = dict(
+    m=(W("b5 - - e6 - - g6 -", "g6 - - e6 - - c6 -", "b5 - - d6 - - g6 -", "f#6 - - d6 - - a5 -"),
+       W("g6 - b6 - g6 - e6 -", "e6 - g6 - c7 - g6 -", "e6 - a6 - e6 - c6 -", "d6 - f#6 - a6 - f#6 -"),
+       W("e6 - g6 - c7 - g6 e6", "f#6 - a6 - d7 - a6 f#6", "g6 - b6 - e6 - b5 -", "e6 - - - b5 - - -")),
+    c=(['Em', 'C', 'G', 'D'], ['Em', 'C', 'Am', 'D'], ['C', 'D', 'Em', 'Em']))
+# 10 夜(Dm)
+WORLDS[10] = dict(
+    m=(W("a5 - - - d6 - f6 -", "d6 - - - f6 - bb5 -", "c6 - e6 - g6 - e6 c6", "d6 - - - a5 - f5 -"),
+       W("g5 - bb5 - d6 - g6 -", "f6 - d6 - a5 - d6 -", "bb5 - d6 - f6 - d6 bb5", "c6 - e6 - g6 - - -"),
+       W("bb5 - d6 - f6 - bb6 -", "g6 - e6 - c6 - e6 g6", "f6 - d6 - a5 - d6 -", "d6 - - - - - a5 -")),
+    c=(['Dm', 'Bb', 'C', 'Dm'], ['Gm', 'Dm', 'Bb', 'C'], ['Bb', 'C', 'Dm', 'Dm']))
+# 11 空(F・ふわっと)
+WORLDS[11] = dict(
+    m=(W("a5 - c6 - f6 - e6 c6", "d6 - g6 - b6 - g6 d6", "b5 - e6 - g6 - e6 b5", "c6 - e6 - a6 - e6 c6"),
+       W("c6 - f6 - a6 - f6 c6", "d6 - g6 - b6 - d7 -", "e6 - g6 - c7 - g6 e6", "e6 - a6 - c7 - a6 e6"),
+       W("f6 - a6 - d7 - a6 f6", "g6 - b6 - d7 - b6 g6", "g6 - e6 - c6 - e6 g6", "a5 - c6 - f6 - - -")),
+    c=(['Fmaj7', 'G', 'Em7', 'Am7'], ['Fmaj7', 'G', 'C', 'Am7'], ['Dm7', 'G', 'Cmaj7', 'Fmaj7']))
+# 12 火山(Em・フリジア)
+WORLDS[12] = dict(
+    m=(W("e5 - e5 g5 e5 - f5 -", "f5 - a5 - c6 - a5 f5", "e5 - e5 g5 b5 - g5 e5", "b5 - - - f#5 - b5 -"),
+       W("e6 - b5 - g5 - b5 e6", "c6 - a5 - f5 - a5 c6", "d6 - a5 - f#5 - a5 d6", "e6 - - - b5 - g5 -"),
+       W("c6 - e6 - g6 - e6 c6", "d6 - f#6 - a6 - f#6 d6", "g6 - e6 - b5 - e6 g6", "e6 - - - r r e5 g5")),
+    c=(['Em', 'F', 'Em', 'Bm'], ['Em', 'F', 'D', 'Em'], ['C', 'D', 'Em', 'Em']))
+# 13 バグ(Cm・カクカク)
+WORLDS[13] = dict(
+    m=(W("c6 c6 eb6 c6 g5 - bb5 -", "c6 - eb6 ab5 c6 - eb6 -", "f6 - c6 ab5 f5 - ab5 c6", "g5 b5 d6 g6 d6 b5 g5 -"),
+       W("g6 - eb6 g6 c7 - g6 eb6", "ab6 - eb6 c6 ab5 - c6 eb6", "g5 bb5 eb6 g6 bb6 g6 eb6 -", "gb6 - db6 - bb5 - db6 gb6"),
+       W("ab5 c6 f6 c6 ab5 c6 f6 -", "g5 b5 d6 f6 g6 f6 d6 b5", "c6 eb6 g6 c7 g6 eb6 c6 -", "c6 - - - r r r r")),
+    c=(['Cm', 'Ab', 'Fm', 'G'], ['Cm', 'Ab', 'Eb', 'Gb'], ['Fm', 'G', 'Cm', 'Cm']))
+# 14 きりの どうくつ(Cm)
+WORLDS[14] = dict(
+    m=(W("g5 - - - eb5 - - -", "c6 - - - ab5 - - -", "f5 - - - ab5 - c6 -", "d6 - - - g5 - - -"),
+       W("eb6 - - - c6 - g5 -", "ab5 - c6 - eb6 - - -", "g5 - bb5 - eb6 - d6 -", "bb5 - - - f5 - - -"),
+       W("ab5 - c6 - f6 - eb6 -", "g5 - c6 - eb6 - - -", "g5 - c6 - d6 - g6 -", "c6 - - - - - - -")),
+    c=(['Cm', 'Abmaj7', 'Fm', 'Gsus4'], ['Cm', 'Abmaj7', 'Ebmaj7', 'Bb'], ['Fm', 'Cm', 'Gsus4', 'Cm']))
+
+
+def world_parts(n):
+    w = WORLDS[n]; m, c = w['m'], w['c']
+    mel = melody(m[0] + m[1] + m[0] + m[2]); prog = c[0] + c[1] + c[0] + c[2]
+    return mel, prog
+
+
+def long_bass(prog):  # ながい ひとつ音(のびやかな ベース)
+    return bass(prog, pat=((0, 12, 0), (12, 4, 7)))
+
+
+def build_worlds(T):
+    # ワールドごとの のりもの(楽器・リズム)
+    mel, pr = world_parts(2); k, s, h = drums(16, kick=(0, 8), snare=(), hat=4)   # 森: やさしい
+    T['world2'] = track(100, 256, [('bell', .26, mel), ('ep', .09, arps(pr, pat3=(0, 1, 2, 1))), ('fmbass', .26, bounce_bass(pr)), ('pad', .02, pads(pr)), ('kick', .10, k), ('hat', .03, h)], echo=True, gain=0.9)
+    mel, pr = world_parts(3)                                                        # みずうみ: ゆったり・ドラムなし
+    T['world3'] = track(76, 256, [('bell', .24, mel), ('ep', .08, arps(pr, step=4, pat3=(0, 1, 2, 1), pat4=(0, 1, 2, 3))), ('fmbass', .24, long_bass(pr)), ('pad', .03, pads(pr))], echo=True, gain=1.0)
+    mel, pr = world_parts(4); k, s, h = drums(16, kick=(0, 10), snare=(12,), hat=4)  # 夕やけ: なつかしい
+    T['world4'] = track(92, 256, [('bell', .25, mel), ('ep', .10, arps(pr)), ('fmbass', .28, bass(pr)), ('pad', .025, pads(pr)), ('kick', .12, k), ('snare', .05, s), ('hat', .03, h)], echo=True, gain=0.9)
+    mel, pr = world_parts(5); k, s, h = drums(16, kick=(0,), snare=(), hat=0)        # どうくつ: ぽつぽつ
+    T['world5'] = track(84, 256, [('bell', .26, mel), ('ep', .07, arps(pr, step=4, pat3=(0, 1, 2, 1), pat4=(0, 1, 2, 3))), ('fmbass', .26, bass(pr, pat=((0, 8, 0), (8, 8, 0)))), ('pad', .03, pads(pr)), ('kick', .10, k)], echo=True, gain=1.0)
+    mel, pr = world_parts(6); k, s, h = drums(16, kick=(0, 8), snare=(4, 12), hat=2)  # 春: ふわっと はずむ
+    T['world6'] = track(120, 256, [('bell', .26, mel), ('p12', .04, arps(pr, up=24)), ('fmbass', .28, bounce_bass(pr)), ('pad', .02, pads(pr)), ('kick', .14, k), ('snare', .07, s), ('hat', .035, h)], echo=True, gain=0.85)
+    mel, pr = world_parts(7); k, s, h = drums(16, kick=(0, 4, 8, 12), snare=(4, 12), hat=2)  # 夏: まぶしい
+    T['world7'] = track(132, 256, [('p25', .14, mel), ('ep', .07, offbeat_stabs(pr)), ('fmbass', .30, bounce_bass(pr)), ('kick', .16, k), ('snare', .10, s), ('hat', .04, h)], echo=True, gain=1.15)
+    mel, pr = world_parts(8); k, s, h = drums(16, kick=(0, 10), snare=(12,), hat=4)  # 秋: しみじみ
+    T['world8'] = track(88, 256, [('bell', .25, mel), ('ep', .10, arps(pr)), ('fmbass', .28, bass(pr)), ('pad', .03, pads(pr)), ('kick', .12, k), ('snare', .05, s), ('hat', .03, h)], echo=True, gain=0.9)
+    mel, pr = world_parts(9)                                                        # 冬: しんしんと きらきら
+    T['world9'] = track(70, 256, [('bell', .24, mel), ('ep', .05, arps(pr, step=4, pat3=(0, 1, 2, 1), pat4=(0, 1, 2, 3), up=24)), ('fmbass', .22, long_bass(pr)), ('pad', .035, pads(pr))], echo=True, gain=1.0)
+    mel, pr = world_parts(10); k, s, h = drums(16, kick=(0,), snare=(), hat=0)       # 夜: しずか
+    T['world10'] = track(78, 256, [('bell', .24, mel), ('ep', .08, arps(pr, step=4, pat3=(0, 1, 2, 1), pat4=(0, 1, 2, 3))), ('tri', .30, long_bass(pr)), ('pad', .035, pads(pr)), ('kick', .09, k)], echo=True, gain=0.95)
+    mel, pr = world_parts(11); k, s, h = drums(16, kick=(0, 8), snare=(), hat=4)     # 空: ふわふわ
+    T['world11'] = track(112, 256, [('bell', .25, mel), ('ep', .09, arps(pr, pat3=(0, 1, 2, 1), pat4=(0, 1, 2, 1))), ('fmbass', .26, bounce_bass(pr)), ('pad', .025, pads(pr)), ('kick', .10, k), ('hat', .03, h)], echo=True, gain=0.9)
+    mel, pr = world_parts(12); k, s, h = drums(16, kick=(0, 6, 8), snare=(4, 12), hat=2)  # 火山: ずっしり
+    T['world12'] = track(140, 256, [('p25', .14, mel), ('p12', .05, arps(pr, step=1, pat3=(0, 1, 2, 1), pat4=(0, 1, 2, 3))), ('fmbass', .32, bass8(pr)), ('kick', .22, k), ('snare', .14, s), ('hat', .04, h)], echo=True, gain=0.95)
+    mel, pr = world_parts(13); k, s, h = drums(16, kick=(0, 3, 8, 11), snare=(4, 12), hat=2)  # バグ: カクカク
+    T['world13'] = track(150, 256, [('p25', .13, mel), ('p12', .06, arps(pr, step=1, pat3=(0, 2, 1, 2), pat4=(0, 2, 1, 3))), ('tri', .30, bass8(pr)), ('kick', .18, k), ('snare', .12, s), ('hat', .045, h)], echo=True, gain=1.15)
+    mel, pr = world_parts(14)                                                       # きりの どうくつ: ひっそり
+    T['world14'] = track(66, 256, [('bell', .24, mel), ('fmbass', .24, long_bass(pr)), ('pad', .04, pads(pr))], echo=True, gain=1.1)
+
+
 def build():
     T = {}
     # --- タイトル
@@ -196,6 +324,7 @@ def build():
     k, s_, h = drums(16, kick=(0, 8), snare=(), hat=4)
     T['editor'] = track(84, 256, [('p25', .14, short(melody(MEL_EDIT), 1)), ('p12', .06, short(arps(PROG_EDIT, step=2, pat3=(0, 1, 2, 1), pat4=(0, 1, 2, 3)), 1)),
                                   ('tri', .28, short(bass(PROG_EDIT, pat=((0, 2, 0), (4, 2, 7), (8, 2, 0), (12, 2, 7))), 2)), ('hat', .035, h), ('kick', .13, k)], echo=True, gain=1.3)
+    build_worlds(T)
     J = {}
     n = note
     J['clear'] = track(150, 16, [('p25', .17, [(0, 1, n('g5')), (1, 1, n('c6')), (2, 1, n('e6')), (3, 1, n('g6')), (4, 8, n('c7'))]),
