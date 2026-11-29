@@ -97,7 +97,8 @@
     14: { bg: '#F4F1F9', ln: '#DAD3E6', scene: 'cave', shut: { period: 15, closed: .25 } },
   };
   const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-  function sheetOf(lv) { const base = SHEETS[lv.custom ? 1 : lv.world] || SHEETS[1]; return Object.assign({}, base, lv.sheet || {}, lv.scene ? { scene: lv.scene } : {}); }
+  const lookOf = (lv) => window.lookOf ? window.lookOf(lv) : (lv.custom ? 1 : lv.world); // base_tile.js が まだなら、むかしの きまり
+  function sheetOf(lv) { const base = SHEETS[lookOf(lv)] || SHEETS[1]; return Object.assign({}, base, lv.sheet || {}, lv.scene ? { scene: lv.scene } : {}); }
   function windowsFor(lv) { // [x0,y0,x1,y1] (マス)。レベルが決めていなければ、はばに あわせて ならべる
     if (lv.windows) return lv.windows;
     if (lv._wins) return lv._wins;
@@ -220,7 +221,7 @@
   // ワールド1・2の遠景(576×180)。ふだんは絵だけ見える。なおしている間だけ、罫線と うすいセルの色を かさねる。?farbg=0 で むこうに できる
   const FAR = {};
   if (!/[?&]farbg=0/.test(location.search)) [1, 2].forEach((n) => { const i = new Image(); i.onload = () => { FAR[n] = i; }; i.src = 'assets/bg/world' + n + '.png'; });
-  const farOf = (lv) => (lv && FAR[lv.world | 0]) || null;
+  const farOf = (lv) => (lv && FAR[lookOf(lv)]) || null;
   function drawFar(ctx, G, lv, W, H, im) {
     const cx = Math.round(G.cam.x + (G.sx || 0)), cy = Math.round(G.cam.y), T = 16;
     const off = Math.max(0, Math.min(im.width - W, Math.round(cx * .08))); // 遠景は、カメラの8%だけ ゆっくり ずれる(ステージが長くても、絵のはしで とまる)
