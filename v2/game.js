@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const W = 288, H = 180, T = 16, DT = 1 / 60;
-  const TL = { EMPTY: 0, STONE: 1, STEEL: 2, CRACK: 3, SPIKE: 5, GLASSED: 6, MAGNET: 7 }; // GLASSED = いろをつけたガラス(いろのちからは、ふつうのブロックとおなじ。もとガラスのしるしがつく)
+  const TL = { EMPTY: 0, STONE: 1, STEEL: 2, CRACK: 3, GLASSED: 6, MAGNET: 7 }; // GLASSED = いろをつけたガラス(いろのちからは、ふつうのブロックとおなじ。もとガラスのしるしがつく)
   const CH2TILE = { '.': 0, '#': 1, 'S': 2, 'c': 3, '^': 5, 'M': 7 };
   // ブロックのいろ(＝Excelのセルのいろ)。いろにはちからがある。
   const COLORS = [
@@ -594,12 +594,12 @@
         const dx = (p.x + 5) - (e.x + 7), dy = (p.y + 7) - (e.y + 7), d = Math.hypot(dx, dy);
         if (!p.dead && d < 72) e.bt = e.bt == null ? 0 : e.bt + dt; else e.bt = null; // エナーが ちかづいた ときだけ、まばたきする(ちかづいた しゅんかんから)
         e.look = 2; e.ex = dx; e.ey = dy; if (e.rx !== undefined && e.ry !== undefined) { e.ex = (e.rx * T + 8) - (e.x + 7); e.ey = (e.ry * T + 8) - (e.y + 7); } /* ひとみは、まねしている ブロックの ほうを むく */ // いつも 目が あいている(ぱちくりは えがくときに)
-        if (e.rx !== undefined && inb(e.rx, e.ry) && (e.rx !== e.gx || e.ry !== e.gy)) { const rt = G.front[e.ry][e.rx]; if (isBlockT(rt) && blockVisible(e.rx, e.ry)) { e.c = rt === TL.CRACK ? 4 : G.col[e.ry][e.rx]; e.mag = rt === TL.MAGNET; e.rtT = 0; } else if (rt === TL.STEEL || rt === TL.SPIKE) { e.rtT = rt; e.mag = false; } }
+        if (e.rx !== undefined && inb(e.rx, e.ry) && (e.rx !== e.gx || e.ry !== e.gy)) { const rt = G.front[e.ry][e.rx]; if (isBlockT(rt) && blockVisible(e.rx, e.ry)) { e.c = rt === TL.CRACK ? 4 : G.col[e.ry][e.rx]; e.mag = rt === TL.MAGNET; e.rtT = 0; } else if (rt === TL.STEEL) { e.rtT = rt; e.mag = false; } }
         if (e.surp > 0) e.surp -= dt;
         if (e.cool > 0) { e.cool -= dt; e.empty = true; if (e.cool <= 0) { e.cool = 0; spawnParts(e.gx * T + 8, e.gy * T + 8, 7, '#FFFFFF', 45); SFX.place(); } } // こわれて いる あいだ(さいせいまち)
         else if (e.crkOn && G.front[e.gy][e.gx] === 0) breakLinka(e); // ひびわれの かたちで ふまれる/ダッシュ/たまで こわれた
         if (e.rx !== undefined && !(e.cool > 0)) { // さんしょうさきに ブロックが なければ、リンカちゃんも 「から」(てんせんの わくと 目だけ。とおりぬけられる)。ブロックが できたら かたまる
-          const rT = inb(e.rx, e.ry) ? G.front[e.ry][e.rx] : 0, rC = inb(e.rx, e.ry) ? G.col[e.ry][e.rx] : 0, rSolid = rT === TL.STEEL || rT === TL.SPIKE; // はがね・トゲも まねできる
+          const rT = inb(e.rx, e.ry) ? G.front[e.ry][e.rx] : 0, rC = inb(e.rx, e.ry) ? G.col[e.ry][e.rx] : 0, rSolid = rT === TL.STEEL; // はがねも まねできる
           const has = inb(e.rx, e.ry) && (rSolid || (isBlockT(rT) && blockVisible(e.rx, e.ry)));
           if (has && e.empty && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) e.empty = false; else if (!has) e.empty = true; // ひとが なかに いる あいだは かたまらない
           // 磁石を まねして いる ときは、ほんとうの 磁石(G.frontの MAGNET)に なる。磁石と おなじ うごき(はがねに ひきよせられる)を する
@@ -611,7 +611,7 @@
           const refCrk = has && (G.front[e.ry][e.rx] === TL.CRACK || ((G.front[e.ry][e.rx] === TL.STONE || G.front[e.ry][e.rx] === TL.GLASSED) && G.col[e.ry][e.rx] === 4));
           if (e.crkOn && !refCrk) { if (G.front[e.gy][e.gx] === TL.STONE) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; } G.lock[e.gy][e.gx] = 0; e.crkOn = false; }
           else if (!e.crkOn && refCrk && !e.empty && !e.magOn && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.STONE; G.col[e.gy][e.gx] = 4; G.lock[e.gy][e.gx] = 2; e.crkOn = true; }
-          // はがね・トゲ・マグマ(赤)・氷(青)も、ほんとうの ブロックに なる(はがね→磁石を ひきよせる、トゲ→いたい、赤と氷→となりあうと とける)
+          // はがね・マグマ(赤)・氷(青)も、ほんとうの ブロックに なる(はがね→磁石を ひきよせる、マグマ→ふれると いたい、赤と氷→となりあうと とける)
           const rlWant = !has ? null : rSolid ? { t: rT, c: 0 } : ((rT === TL.STONE || rT === TL.GLASSED) && (rC === 1 || rC === 2)) ? { t: rT, c: rC } : null, rlKey = rlWant ? rlWant.t + ':' + rlWant.c : '';
           if (e.rlOn && (G.front[e.gy][e.gx] === 0 || G.lock[e.gy][e.gx] !== 2)) { e.rlOn = false; e.rlK = ''; }
           if (e.rlOn && rlKey !== e.rlK) { if (rlWant) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; e.rlK = rlKey; } else { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.rlOn = false; e.rlK = ''; } }
@@ -2268,7 +2268,6 @@
     const t = tileAt(tx, ty), rc = [tx * T, ty * T, T, T];
     if (tx < 0 || tx >= G.level.w || ty < 0 || ty >= G.level.h || t === TL.EMPTY) return null;
     if (t === TL.STEEL) return r('steel', ...rc);
-    if (t === TL.SPIKE) return r('spike', ...rc);
     if (t === TL.MAGNET) return r('magnet', ...rc);
     if (t === TL.STONE || t === TL.GLASSED) {
       const ci = G.col[ty][tx], k = COLORS[ci] || COLORS[0]; let desc = k.fx + (t === TL.GLASSED ? '（色をつけた ガラス）' : '');
