@@ -25,6 +25,9 @@
   // ばらつき用の かんたんな 乱数(seed から、いつも おなじ 数が でる)
   const rnd = (s) => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s; };
   const shade = (h, f) => { const v = [1, 3, 5].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * f)); return 'rgb(' + v.join(',') + ')'; };
+  // ステージの「ワールドの見た目」(1〜14)。じさくステージは えらんだ もの(なければ 1=草原)、ふつうの ステージは ワールド番号
+  window.lookOf = (lv) => (lv && lv.look) || (lv && !lv.custom ? lv.world | 0 : 0) || 1;
+  window.LOOK_NAMES = ['草原', '森', 'みずうみ', '夕やけ', 'どうくつ', '春', '夏', '秋', '冬', '夜', '空', '火山', 'バグ', 'どうくつ(きり)'];
   window.drawBaseTile = function (ctx, x, y, m, bg2, T, world, seed) {
     const w = (world | 0) || BG2[(bg2 || '').toUpperCase()] || BG2[bg2] || 1, p = P[w] || P[1], k = (T || 16) / 16;
     const R = (a, b, ww, hh, col) => { ctx.fillStyle = col; ctx.fillRect(x + a * k, y + b * k, ww * k, hh * k); };
