@@ -435,7 +435,7 @@
     }
     // あかいブロック=あつい(さわるとダメージ)
     for (const L of G.lifts) if (L.col === 1 && liftOn(L) && overlap(p.x - 1, p.y - 1, p.w + 2, p.h + 2, L.x, L.y, L.w, L.h)) hurtPlayer(null, false);
-    for (let ty = Math.floor((p.y - 1) / T); ty <= Math.floor((p.y + p.h + 1) / T); ty++) for (let tx = Math.floor((p.x - 1) / T); tx <= Math.floor((p.x + p.w) / T); tx++)
+    for (let ty = Math.floor((p.y - 1) / T); ty <= Math.floor((p.y + p.h + 1) / T); ty++) for (let tx = Math.floor((p.x - 1) / T); tx <= Math.floor((p.x + p.w + 1) / T); tx++)
       if (colorAt(tx, ty) === 1 && overlap(p.x - 1, p.y - 1, p.w + 2, p.h + 2, tx * T, ty * T, T, T)) hurtPlayer(null, false);
     for (const f of G.fakes || []) if (!f.hidden && !f.empty && !f.rlOn && f.c === 1 && f.rx !== undefined && !f.mag && overlap(p.x - 1, p.y - 1, p.w + 2, p.h + 2, f.gx * T, f.gy * T, T, T)) hurtPlayer(null, false); // マグマを まねした リンカちゃん
     // 落した
