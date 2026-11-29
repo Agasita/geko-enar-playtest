@@ -262,7 +262,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
       const c = L.front[y][x], px = x * T, py = y * T; if (c === '.') continue;
       if (c === '#') { SP(blockIm(L.color[y][x]), px, py); if (L.lock[y][x]) SP(GFX.lock(), px + 8 * KS, py + KS); }
       else if (c === 'S') { SP(GFX.metal(), px, py); }
-      else if (c === 'B') { const nb = (a, b) => a < 0 || b < 0 || a >= L.w || b >= L.h || L.front[b][a] === 'B'; const mk = (nb(x, y - 1) ? 1 : 0) | (nb(x + 1, y) ? 2 : 0) | (nb(x, y + 1) ? 4 : 0) | (nb(x - 1, y) ? 8 : 0) | (nb(x + 1, y - 1) ? 16 : 0) | (nb(x + 1, y + 1) ? 32 : 0) | (nb(x - 1, y + 1) ? 64 : 0) | (nb(x - 1, y - 1) ? 128 : 0); window.drawBaseTile(ctx, px, py, mk, th[2], T); }
+      else if (c === 'B') { const nb = (a, b) => a < 0 || b < 0 || a >= L.w || b >= L.h || L.front[b][a] === 'B'; const mk = (nb(x, y - 1) ? 1 : 0) | (nb(x + 1, y) ? 2 : 0) | (nb(x, y + 1) ? 4 : 0) | (nb(x - 1, y) ? 8 : 0) | (nb(x + 1, y - 1) ? 16 : 0) | (nb(x + 1, y + 1) ? 32 : 0) | (nb(x - 1, y + 1) ? 64 : 0) | (nb(x - 1, y - 1) ? 128 : 0); if (window.drawBaseTile) window.drawBaseTile(ctx, px, py, mk, th[2], T); else { ctx.fillStyle = '#3F4A6B'; ctx.fillRect(px, py, T, T); } }
       else if (c === 'M') { magnetCell(px, py); if (L.lock[y][x]) { ctx.fillStyle = '#1F2A44'; ctx.fillRect(px + T - 9, py + 3, 7, 7); } }
       else if (c === 'c') { SP(crackIm(), px, py); }
     }
