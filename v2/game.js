@@ -2,8 +2,8 @@
 (function () {
   'use strict';
   const W = 288, H = 180, T = 16, DT = 1 / 60;
-  const TL = { EMPTY: 0, STONE: 1, STEEL: 2, CRACK: 3, GLASSED: 6, MAGNET: 7 }; // GLASSED = いろをつけたガラス(いろのちからは、ふつうのブロックとおなじ。もとガラスのしるしがつく)
-  const CH2TILE = { '.': 0, '#': 1, 'S': 2, 'c': 3, '^': 5, 'M': 7 };
+  const TL = { EMPTY: 0, STONE: 1, STEEL: 2, CRACK: 3, GLASSED: 6, MAGNET: 7, BASE: 8 }; // GLASSED = いろをつけたガラス(いろのちからは、ふつうのブロックとおなじ。もとガラスのしるしがつく)
+  const CH2TILE = { '.': 0, '#': 1, 'S': 2, 'c': 3, '^': 5, 'M': 7, 'B': 8 };
   // ブロックのいろ(＝Excelのセルのいろ)。いろにはちからがある。
   const COLORS = [
     { n: '茶色', hex: '#C9A15E', hi: '#E8CFA0', lo: '#735630', fx: '普通のブロック' },
@@ -287,7 +287,7 @@
     if (G.doors) for (const d of G.doors) if (!d.open && tx === d.x && ty >= d.y && ty < d.y + d.h) return true;
     if (G.mgs) for (const m of G.mgs) for (const c of m.cells) if (tx === c[0] + m.dx && ty === c[1] + m.dy) return true;
     if (G.fakes) for (const f of G.fakes) if (!f.hidden && !f.empty && !f.magOn && !f.crkOn && !f.rlOn && tx === f.gx && ty === f.gy) return true; // リンカちゃんは かべ
-    const t = G.front[ty][tx]; if (t === TL.STEEL) return true;
+    const t = G.front[ty][tx]; if (t === TL.STEEL || t === TL.BASE) return true;
     return isBlockT(t) && blockVisible(tx, ty);
   }
   function colorAt(tx, ty) { return inb(tx, ty) && isBlockT(G.front[ty][tx]) && blockVisible(tx, ty) ? G.col[ty][tx] : -1; }
@@ -535,7 +535,7 @@
   // とりかえ職人: はんいの ブロックを、かたほうへ よせて ならべなおす(鋼・磁石・カギ・ひび割れは しきり。ひとや てきの いる ところは そのまま)
   function slideRange(r, axis, dir) {
     const isB = (x, y) => G.front[y][x] === TL.STONE || G.front[y][x] === TL.GLASSED;
-    const wall = (x, y) => { const t = G.front[y][x]; return t === TL.STEEL || t === TL.MAGNET || t === TL.CRACK || !!G.lock[y][x]; };
+    const wall = (x, y) => { const t = G.front[y][x]; return t === TL.STEEL || t === TL.BASE || t === TL.MAGNET || t === TL.CRACK || !!G.lock[y][x]; };
     const lines = axis === 'x' ? (r.y1 - r.y0 + 1) : (r.x1 - r.x0 + 1), len = axis === 'x' ? (r.x1 - r.x0 + 1) : (r.y1 - r.y0 + 1);
     let moved = 0;
     for (let li = 0; li < lines; li++) {
@@ -748,7 +748,7 @@
   // ===== なおす(Excelのしくみ) =====
   const key = (x, y) => x + ',' + y;
   const isBlk = (x, y) => isBlockT(G.front[y][x]);
-  const isFixedCell = (x, y) => { const t = G.front[y][x]; return t === TL.STEEL || !!G.lock[y][x]; }; // はがね・トゲ・まもったブロック
+  const isFixedCell = (x, y) => { const t = G.front[y][x]; return t === TL.STEEL || t === TL.BASE || !!G.lock[y][x]; }; // はがね・きじゅんブロック・まもったブロック
   const isMovable = (x, y) => isBlk(x, y) && !G.lock[y][x];
   function actorRects() {
     const r = [{ x: G.p.x, y: G.p.y, w: G.p.w, h: G.p.h }];
@@ -912,9 +912,9 @@
     if (colOfX(G.flag.x) === w - 1) return fail('ゴールがはみ出します', { cols: [x] });
     return { ok: true, cost: costOf('insCol'), cols: [x], run() {
       for (let y = 0; y < h; y++) {
-        const leftSteel = G.front[y][x - 1] === TL.STEEL;
+        const leftSteel = G.front[y][x - 1] === TL.STEEL || G.front[y][x - 1] === TL.BASE;
         for (let xx = w - 1; xx > x; xx--) { G.front[y][xx] = G.front[y][xx - 1]; G.col[y][xx] = G.col[y][xx - 1]; G.lock[y][xx] = G.lock[y][xx - 1]; }
-        G.front[y][x] = leftSteel ? TL.STEEL : 0; G.col[y][x] = 0; G.lock[y][x] = 0;
+        G.front[y][x] = leftSteel ? G.front[y][x - 1] : 0; G.col[y][x] = 0; G.lock[y][x] = 0;
       }
       shiftEntities(x, 1, false); shiftSets(x, 1, false);
     } };
@@ -926,9 +926,9 @@
     if (colOfX(G.flag.x) === x) return fail('ゴールがある列は消せません', { cols: [x] });
     return { ok: true, cost: costOf('delCol'), cols: [x], run() {
       for (let y = 0; y < h; y++) {
-        const lastSteel = G.front[y][w - 1] === TL.STEEL;
+        const lastSteel = G.front[y][w - 1] === TL.STEEL || G.front[y][w - 1] === TL.BASE;
         for (let xx = x; xx < w - 1; xx++) { G.front[y][xx] = G.front[y][xx + 1]; G.col[y][xx] = G.col[y][xx + 1]; G.lock[y][xx] = G.lock[y][xx + 1]; }
-        G.front[y][w - 1] = lastSteel ? TL.STEEL : 0; G.col[y][w - 1] = 0; G.lock[y][w - 1] = 0;
+        G.front[y][w - 1] = lastSteel ? G.front[y][w - 1] : 0; G.col[y][w - 1] = 0; G.lock[y][w - 1] = 0;
       }
       shiftEntities(x, -1, true); shiftSets(x, -1, true);
     } };
@@ -1341,6 +1341,10 @@
       else if (G.lock[ty][tx] === 1) { ctx.fillStyle = '#1F2A44'; ctx.fillRect(x + 9, y + 1, 6, 7); icon(LOCK, x + 10, y + 2, '#F5C842'); }
     } else if (t === TL.STEEL) {
       ctx.drawImage(GFX.metal(), x, y);
+    } else if (t === TL.BASE) { // ワールドの きじゅんブロック: となりの きじゅんブロックと くっついて つながる(タイルマップ)
+      const nb = (a, b) => !inb(a, b) || G.front[b][a] === TL.BASE;
+      const m = (nb(tx, ty - 1) ? 1 : 0) | (nb(tx + 1, ty) ? 2 : 0) | (nb(tx, ty + 1) ? 4 : 0) | (nb(tx - 1, ty) ? 8 : 0) | (nb(tx + 1, ty - 1) ? 16 : 0) | (nb(tx + 1, ty + 1) ? 32 : 0) | (nb(tx - 1, ty + 1) ? 64 : 0) | (nb(tx - 1, ty - 1) ? 128 : 0);
+      window.drawBaseTile(ctx, x, y, m, G.level.bg2, T);
     }
   }
   // レール(いったりきたりするみち)は、うすくみせる。リフトは、矢印つきのみどりのいた
@@ -2240,7 +2244,8 @@
     spark: ['エナジーの たま', 'とると「なおす」の コストが 15 かいふくする'],
     flag: ['ゴール（フロッピー）', 'ここに さわると、ステージ クリア'],
     check: ['チェックポイント', 'とおると、おちても ここから やりなおせる'],
-    steel: ['鋼', '編集できない 鋼の かべ・ゆか。どの どうぐも きかない'],
+    steel: ['鋼', '編集できない 鋼の かべ・ゆか。どの どうぐも きかない。磁石を ひきよせる'],
+    base: ['きじゅんブロック', 'ワールドの 土台に なる かべ・ゆか。となりと つながる。編集できない。磁石は ひきよせない'],
     spike: ['トゲ', 'さわると ミス'],
     magnet: ['磁石ブロック', 'いちばん ちかい 鋼へ、まっすぐ うごく。とちゅうに ブロックが あると うごかない'],
     lift: ['リフト', 'きまった みちを おうふくする あし場。のると はこばれる。ブロックに はさまれると ミス'],
@@ -2269,6 +2274,7 @@
     const t = tileAt(tx, ty), rc = [tx * T, ty * T, T, T];
     if (tx < 0 || tx >= G.level.w || ty < 0 || ty >= G.level.h || t === TL.EMPTY) return null;
     if (t === TL.STEEL) return r('steel', ...rc);
+    if (t === TL.BASE) return r('base', ...rc);
     if (t === TL.MAGNET) return r('magnet', ...rc);
     if (t === TL.STONE || t === TL.GLASSED) {
       const ci = G.col[ty][tx], k = COLORS[ci] || COLORS[0]; let desc = k.fx + (t === TL.GLASSED ? '（色をつけた ガラス）' : '');
