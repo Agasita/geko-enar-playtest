@@ -2437,6 +2437,9 @@
     render();
   }
   loadLevel(0); render(); UI.title();
+  if (/[?&]preview=1/.test(location.search)) { // せっていの プレビュー用(iframe): 1-1を しずかに 1枚だけ見せる。さわれない・音なし・保存なし
+    muted = true; document.body.style.pointerEvents = 'none'; document.body.classList.add('is-preview'); UI.start(0); G.paused = true; setInterval(render, 250); // 絵の よみこみが おわるまで 何度か かきなおす
+  }
   { // ?test=ID : ステージさくせいページからのテストプレイ
     const m = DEMO ? null : /[?&]test=([^&]+)/.exec(location.search);
     if (m) { const i = LEVELS.findIndex(l => l.id === decodeURIComponent(m[1])); if (i >= 0) { audio(); UI.start(i); if (EDITOR_TEST) UI.toast('テストプレイ中：右上の ☰ でステージ作成に戻る', 4000); } }

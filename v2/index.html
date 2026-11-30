@@ -8,7 +8,7 @@
 <title>エナーとふしぎのシート</title>
 <script>
 /* タイトルの「せってい」で えらんだものを、URLのパラメータと おなじ あつかいにする(URLに ないものだけ おぎなう) */
-(function () { try { var o = JSON.parse(localStorage.getItem('geko-enar-opts') || 'null'); if (!o) return; var q = new URLSearchParams(location.search), ch = false;
+(function () { try { if (/[?&]preview=1/.test(location.search)) return; /* せっていの プレビュー(iframe)は、URLの とおりに ひらく */ var o = JSON.parse(localStorage.getItem('geko-enar-opts') || 'null'); if (!o) return; var q = new URLSearchParams(location.search), ch = false;
   Object.keys(o).forEach(function (k) { if (o[k] && !q.has(k)) { q.set(k, o[k]); ch = true; } });
   if (ch) history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash); } catch (e) { /* ignore */ } })();
 </script>
@@ -152,6 +152,7 @@
 (function () { var t = Date.now(); ['sprites.js', 'base_tile.js', 'levels.js'].concat(/[?&]uc=1/.test(location.search) ? ['levels_uc.js'] : []).concat(/[?&]pz=1/.test(location.search) ? ['levels_pz.js'] : []).concat(['gfx_snes.js', 'gfx_excel.js', 'gfx_enar32.js', 'gfx_mine.js', 'music_data.js', 'music.js', 'game.js']).forEach(function (f) { document.write('<script src="' + f + '?t=' + t + '"><\/script>'); }); })();
 </script>
 
+<div id="opt-prev" class="hide" role="dialog" aria-label="プレビュー"><iframe id="opt-prev-fr" title="せっていの プレビュー"></iframe><button id="opt-prev-close" class="big">プレビューを とじる</button></div>
 <div id="opt-panel" class="hide" role="dialog" aria-label="せってい">
   <div class="op-box">
     <h2>せってい <small>（えらんで「この設定で はじめる」。URLを わけなくて いい）</small></h2>
@@ -165,7 +166,7 @@
     <div class="op-row"><b>ブロックの絵</b><span id="o-blk"></span><small>新しい見た目のとき。チェック＝320pxの絵に もどす</small></div>
     <div class="op-row"><b>開発用</b><span id="o-dev"></span></div>
     <p id="o-now" class="op-now"></p>
-    <div class="op-btns"><button id="o-go" class="big">この設定で はじめる</button><button id="o-reset" class="ghost">ぜんぶ もどす</button><button id="o-close" class="ghost">とじる</button></div>
+    <div class="op-btns"><button id="o-prev-btn" class="ghost">プレビュー（いまの画面と おなじ大きさ）</button><button id="o-go" class="big">この設定で はじめる</button><button id="o-reset" class="ghost">ぜんぶ もどす</button><button id="o-close" class="ghost">とじる</button></div>
   </div>
 </div>
 <script>
@@ -201,6 +202,9 @@
   btn.onclick = function () { build(); $('#opt-panel').classList.remove('hide'); };
   $('#o-close').onclick = function () { $('#opt-panel').classList.add('hide'); };
   $('#o-go').onclick = go;
+  // プレビュー: いまの 画面と おなじ大きさで、えらんだ せっていの ゲーム画面(1-1・しずかな 1枚)を 出す。保存も 音も なし
+  $('#o-prev-btn').onclick = function () { var qq = new URLSearchParams(); KEYS.forEach(function (k) { if (sel[k]) qq.set(k, sel[k]); }); qq.set('preview', '1'); $('#opt-prev-fr').src = location.pathname + '?' + qq.toString(); $('#opt-prev').classList.remove('hide'); };
+  $('#opt-prev-close').onclick = function () { $('#opt-prev').classList.add('hide'); $('#opt-prev-fr').src = 'about:blank'; };
   $('#o-reset').onclick = function () { KEYS.forEach(function (k) { sel[k] = ''; }); try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } build(); };
 })();
 </script>
