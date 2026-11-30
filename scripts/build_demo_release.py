@@ -23,7 +23,11 @@ def main():
     # 1) ほんたいの ファイル(げんてい の ステージは levels.js を つくりなおす)
     for f in ['sprites.js', 'base_tile.js', 'gfx_snes.js', 'gfx_excel.js', 'music_data.js', 'music.js', 'game.js', 'style.css']:
         shutil.copy(os.path.join(ROOT, 'v2', f), os.path.join(out, f))
-    lv = subprocess.run(['node', os.path.join(ROOT, 'scripts', 'export_levels.js'), os.path.join(ROOT, 'v2', 'levels.js'), ','.join(make_demo.STAGES)], capture_output=True, text=True, check=True).stdout
+    # 遠景の絵(ステージの ワールドぶんだけ)
+    os.makedirs(os.path.join(out, 'assets', 'bg'))
+    for w in sorted({int(i.split('-')[0]) for i in make_demo.STAGES}):
+        shutil.copy(os.path.join(ROOT, 'v2', 'assets', 'bg', 'world%d.png' % w), os.path.join(out, 'assets', 'bg', 'world%d.png' % w))
+    lv = subprocess.run(['node', os.path.join(ROOT, 'scripts', 'export_levels.js'), os.path.join(ROOT, 'v2', 'levels.js'), ','.join(make_demo.STAGES)], capture_output=True, text=True, encoding='utf-8', check=True).stdout
     open(os.path.join(out, 'levels.js'), 'w', encoding='utf-8').write(lv)
     # 2) ページ・SNS画像
     open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(make_demo.build_html(standalone=True, base_url=url, author=a.author))

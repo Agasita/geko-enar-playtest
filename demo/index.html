@@ -13,6 +13,12 @@
 <meta property="og:image" content="https://agasita.github.io/geko-enar-playtest/demo/ogp.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="時間を止めて、ブロックを動かして進むパズルアクション。体験版（8 ステージ）。">
+<script>
+/* タイトルの「せってい」で えらんだものを、URLのパラメータと おなじ あつかいにする(URLに ないものだけ おぎなう) */
+(function () { try { var o = JSON.parse(localStorage.getItem('geko-enar-opts') || 'null'); if (!o) return; var q = new URLSearchParams(location.search), ch = false;
+  Object.keys(o).forEach(function (k) { if (o[k] && !q.has(k)) { q.set(k, o[k]); ch = true; } });
+  if (ch) history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash); } catch (e) { /* ignore */ } })();
+</script>
 <script>if(!/[?&]gfx=(snes|classic)/.test(location.search))document.documentElement.style.background='#D9D9D9'</script>
 <script>document.write('<link rel="stylesheet" href="style.css?t='+Date.now()+'">')</script>
 <noscript><link rel="stylesheet" href="style.css"></noscript>
@@ -26,8 +32,10 @@
       <div class="rb-group" id="rb-g-cost"><div class="rb-items"><div id="rb-bar"><i></i></div><b id="rb-cost">0</b></div><div class="rb-cap">コスト</div></div>
       <div class="rb-group" id="rb-g-sigma"><div class="rb-items" id="rb-sigma"></div><div class="rb-cap">かけら</div></div>
       <div class="rb-group" id="rb-g-time"><div class="rb-items"><b id="rb-time">0:00</b></div><div class="rb-cap">タイム</div></div>
+      <div class="rb-group" id="rb-g-mode" style="display:none"><div class="rb-items"><span id="rb-mode"></span></div><div class="rb-cap">モード</div></div>
       <div class="rb-group rb-right" id="rb-g-btn"><div class="rb-items">
         <button class="rb-btn" id="rb-edit" data-proxy="#btn-edit" aria-label="なおす">✎<span class="lbl"> なおす</span> <kbd>E</kbd></button>
+        <button class="rb-btn" id="rb-xpl" data-proxy="#btn-xpl" aria-label="せつめい">？<span class="lbl"> せつめい</span></button>
         <button class="rb-btn" data-proxy="#btn-restart" aria-label="最初から">↻<span class="lbl"> 最初から</span></button>
         <button class="rb-btn" id="rb-mute" data-proxy="#btn-mute" aria-label="音">🔊<span class="lbl"> 音</span></button>
         <button class="rb-btn" data-proxy="#btn-menu" aria-label="ステージ選択">☰<span class="lbl"> ステージ選択</span></button>
@@ -37,6 +45,7 @@
     <div id="lpane">
       <div id="lbtns">
         <button class="lb lb-edit" id="lb-edit" data-proxy="#btn-edit" aria-label="なおす">なおす<kbd>E</kbd></button>
+        <button class="lb" id="lb-xpl" data-proxy="#btn-xpl" aria-label="せつめい">？ せつめい<kbd>H</kbd></button>
         <button class="lb" data-proxy="#btn-restart" aria-label="最初から">最初から<kbd>R</kbd></button>
         <button class="lb" id="lb-mute" data-proxy="#btn-mute" aria-label="音">🔊 音</button>
         <button class="lb" data-proxy="#btn-menu" aria-label="ステージ選択">ステージ選択</button>
@@ -52,11 +61,13 @@
       <span id="lvname"></span>
       <div class="hudbtns">
         <button id="btn-edit" aria-label="なおす">なおす <kbd>E</kbd></button>
+        <button id="btn-xpl" aria-label="せつめい">？</button>
         <button id="btn-restart" aria-label="最初から">↻</button>
         <button id="btn-mute" aria-label="音">🔊</button>
         <button id="btn-menu" aria-label="ステージ選択">☰</button>
       </div>
     </div>
+    <div id="xpl"><button id="xpl-x" class="ghost tiny">もどる</button><b id="xpl-t"></b><span id="xpl-d"></span></div>
     <div id="toast" class="hide"></div>
     </div>
     <div id="pane">
@@ -87,10 +98,12 @@
       <h1>エナーと<span>ふしぎ</span>のシート</h1>
       <div class="demo-badge">体験版</div>
       <button id="btn-play" class="big">遊ぶ</button>
+      <button id="btn-how" class="ghost">あそびかた</button>
       <button id="btn-guide" class="ghost">ブロック図鑑</button>
       <button id="btn-opening" class="ghost">オープニング</button>
+      <button id="btn-opts" class="ghost">⚙ せってい（見た目・操作・ステージ）</button>
       <p class="keys">PC：← → 移動／Z・Space はばたき（長押しでふわり）／E「なおす」（時間を止めてブロックを動かす）／R 最初から<br>「なおす」中：ドラッグで範囲を選ぶ／1〜9 道具／Z 戻す／Y やり直す　　スマホ：画面の ◀ ▶ とボタン</p>
-      <p class="credit">© 2026 Agasita</p>
+      <a class="oldlink" href="../">旧バージョン（Pyxel版）はこちら</a>
     </section>
 
     <section id="screen-opening" class="screen hide">
@@ -102,7 +115,7 @@
     </section>
 
     <section id="screen-select" class="screen hide">
-      <header><button id="btn-back" class="ghost">◀ 戻る</button><h2>ステージ選択（体験版）</h2><button id="btn-guide2" class="ghost">図鑑</button><button id="btn-practice" class="ghost">れんしゅう：OFF</button><span id="total"></span></header>
+      <header><button id="btn-back" class="ghost">◀ 戻る</button><h2>ステージ選択（体験版）</h2><button id="btn-how2" class="ghost">あそびかた</button><button id="btn-guide2" class="ghost">ブロック図鑑</button><button id="btn-bestiary" class="ghost">てき図鑑</button><button id="btn-practice" class="ghost">れんしゅう：OFF</button><span id="total"></span></header>
       <p class="legend">見かた：✓ クリア　◆ データのかけら（全部集める）　ノーミス＝ダメージなし　ムダなし＝目標コスト以下　カード右上の文字＝ランク（S〜C）</p>
       <div id="levels"></div>
       <footer><button id="btn-notes" class="ghost tiny">かけらノート</button> <button id="btn-reset" class="ghost tiny">セーブを消す</button></footer>
@@ -112,6 +125,18 @@
       <header><button id="btn-notes-back" class="ghost">◀ 戻る</button><h2>かけらノート</h2><span id="notes-rate"></span></header>
       <p class="legend">データのかけらを ぜんぶ あつめると、そのステージの メモが よめる。メモを あつめて、せかいの なぞを とこう。</p>
       <div id="notes"></div>
+    </section>
+
+    <section id="screen-bestiary" class="screen hide">
+      <header><button id="btn-bestiary-back" class="ghost">◀ 戻る</button><h2>てき図鑑</h2><span id="bestiary-rate"></span></header>
+      <p class="legend">であった てきが のる。どうやって たおすか、どう よけるか、ヒントも かいてあるよ。</p>
+      <div id="bestiary"></div>
+    </section>
+
+    <section id="screen-how" class="screen hide">
+      <header><button id="btn-how-back" class="ghost">◀ 戻る</button><h2>あそびかた</h2><span id="how-n"></span></header>
+      <div id="how"></div>
+      <div class="row"><button id="how-prev" class="ghost">◀ まえ</button><button id="how-next" class="big">つぎ ▶</button></div>
     </section>
 
     <section id="screen-guide" class="screen hide">
@@ -133,7 +158,60 @@
 <script>window.DEMO = { levels: ["1-1", "1-2", "1-3", "2-1", "3-1", "4-1", "5-1", "5-2"] };</script>
 <script>
 // まいかいあたらしいファイルを読み込む（スマホで古いキャッシュがのこらないように）。じゅんばんどおりに実ぎょうされる。
-(function () { var t = Date.now(); ['sprites.js', 'base_tile.js', 'levels.js', 'gfx_snes.js', 'gfx_excel.js', 'music_data.js', 'music.js', 'game.js'].forEach(function (f) { document.write('<script src="' + f + '?t=' + t + '"><\/script>'); }); })();
+(function () { var t = Date.now(); ['sprites.js', 'base_tile.js', 'levels.js'].concat(/[?&]uc=1/.test(location.search) ? ['levels_uc.js'] : []).concat(/[?&]pz=1/.test(location.search) ? ['levels_pz.js'] : []).concat(['gfx_snes.js', 'gfx_excel.js', 'gfx_enar32.js', 'gfx_mine.js', 'music_data.js', 'music.js', 'game.js']).forEach(function (f) { document.write('<script src="' + f + '?t=' + t + '"><\/script>'); }); })();
+</script>
+
+<div id="opt-panel" class="hide" role="dialog" aria-label="せってい">
+  <div class="op-box">
+    <h2>せってい <small>（えらんで「この設定で はじめる」。URLを わけなくて いい）</small></h2>
+    <div class="op-row"><b>ステージ</b><span id="o-set"></span></div>
+    <div class="op-row"><b>なおす の 操作</b><span id="o-ring"></span></div>
+    <div class="op-row"><b>見た目</b><span id="o-gfx"></span></div>
+    <div class="op-row"><b>エナーの絵</b><span id="o-hero"></span><small>新しい見た目のとき。「新しいエナー」をえらぶと、見た目も 新しい見た目に なる</small></div>
+    <div class="op-row"><b>UIの絵</b><span id="o-ui"></span><small>道具のアイコン と タイトルのボタン。「新しい」は AI製</small></div>
+    <div class="op-row"><b>自作の絵</b><span id="o-mine"></span><small>自分で描いた 16×16の絵(いまは 茶・鋼・溶岩・氷・きじゅん)。Excel風の見た目のとき</small></div>
+    <div class="op-row"><b>画面の大きさ</b><span id="o-ts"></span><small>新しい見た目のとき。1マスの大きさ（px）</small></div>
+    <div class="op-row"><b>ブロックの絵</b><span id="o-blk"></span><small>新しい見た目のとき。チェック＝320pxの絵に もどす</small></div>
+    <div class="op-row"><b>開発用</b><span id="o-dev"></span></div>
+    <p id="o-now" class="op-now"></p>
+    <div class="op-btns"><button id="o-go" class="big">この設定で はじめる</button><button id="o-reset" class="ghost">ぜんぶ もどす</button><button id="o-close" class="ghost">とじる</button></div>
+  </div>
+</div>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); }, q = new URLSearchParams(location.search), KEY = 'geko-enar-opts';
+  var KEYS = ['uc', 'pz', 'ring', 'gfx', 'hero', 'ui', 'mine', 'ts', 'blocks', 'brown', 'steel', 'lava', 'ice', 'dev'];
+  var cur = {}; KEYS.forEach(function (k) { if (q.has(k)) cur[k] = q.get(k); });
+  var sel = {}; KEYS.forEach(function (k) { sel[k] = cur[k] || ''; });
+  // 1つえらぶ(ラジオ) / チェック
+  function radios(box, key, list) { var el = $(box); el.innerHTML = ''; list.forEach(function (it) { var l = document.createElement('label'), r = document.createElement('input'); r.type = 'radio'; r.name = key; r.checked = (sel[key] || '') === it[0]; r.onchange = function () { sel[key] = it[0]; now(); }; l.append(r, ' ' + it[1]); el.append(l); }); }
+  function checks(box, list) { var el = $(box); el.innerHTML = ''; list.forEach(function (it) { var l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!sel[it[0]]; c.onchange = function () { sel[it[0]] = c.checked ? it[2] : ''; now(); }; l.append(c, ' ' + it[1]); el.append(l); }); }
+  function now() { var a = []; KEYS.forEach(function (k) { if (sel[k]) a.push(k + '=' + sel[k]); }); $('#o-now').textContent = 'いまの えらび：' + (a.length ? a.join('  ') : '（ぜんぶ ふつう）'); }
+  function build() {
+    radios('#o-set', 'set', [['', '通常（54面）'], ['uc', 'ユースケース60案（U01〜U60）'], ['pz', 'パズル検証13面（P01〜P13）']]);
+    // ステージセットは uc / pz の どちらか
+    var setEl = $('#o-set'); setEl.querySelectorAll('input').forEach(function (r, i) { r.checked = i === 0 ? (!sel.uc && !sel.pz) : i === 1 ? !!sel.uc : !!sel.pz; r.onchange = function () { sel.uc = i === 1 ? '1' : ''; sel.pz = i === 2 ? '1' : ''; now(); }; });
+    radios('#o-ring', 'ring', [['', 'ふつう（下の ボタン）'], ['1', 'リングコマンド（長押し）'], ['menu', '右クリックメニューふう（長押し）']]);
+    radios('#o-gfx', 'gfx', [['', 'Excel風（ふつう）'], ['enar32', '新しい見た目（32px）']].concat(sel.dev ? [['snes', 'SNES風（開発）'], ['classic', 'クラシック（開発）']] : []));
+    $('#o-gfx').querySelectorAll('input').forEach(function (r) { var f = r.onchange; r.onchange = function () { f(); if (sel.gfx !== 'enar32') sel.hero = ''; build(); }; });
+    radios('#o-hero', 'hero', [['', 'いつものエナー'], ['new', '新しいエナー（シマエナガ型ロボット・AI製）']]);
+    $('#o-hero').querySelectorAll('input').forEach(function (r, i) { r.onchange = function () { sel.hero = i === 1 ? 'new' : ''; if (i === 1) sel.gfx = 'enar32'; build(); }; });
+    radios('#o-ui', 'ui', [['', 'いつもの'], ['new', '新しい（AI製）']]);
+    radios('#o-mine', 'mine', [['', 'つかわない'], ['1', 'つかう（茶・鋼・溶岩・氷）']]);
+    radios('#o-ts', 'ts', [['', 'ふつう（32）'], ['40', '40'], ['48', '48'], ['64', '大（64・おすすめ）'], ['80', 'さらに大（80）']]);
+    checks('#o-blk', [['brown', '土', '320'], ['steel', '鋼', '320'], ['lava', 'マグマ', '320'], ['ice', '氷', '320']]);
+    var d = $('#o-dev'); d.innerHTML = ''; var l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!sel.dev; c.onchange = function () { sel.dev = c.checked ? '1' : ''; if (!c.checked && (sel.gfx === 'snes' || sel.gfx === 'classic')) sel.gfx = ''; build(); }; l.append(c, ' 調整パネル・開発用の見た目を出す（?dev=1）'); d.append(l);
+    now();
+  }
+  function go() { var o = {}; KEYS.forEach(function (k) { if (sel[k]) o[k] = sel[k]; }); try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ignore */ }
+    var qq = new URLSearchParams(location.search); KEYS.forEach(function (k) { qq.delete(k); }); Object.keys(o).forEach(function (k) { qq.set(k, o[k]); }); // 画面のURLも、えらんだとおりに そろえる
+    var s = qq.toString(); location.href = location.pathname + (s ? '?' + s : ''); }
+  var btn = $('#btn-opts'); if (!btn) return;
+  btn.onclick = function () { build(); $('#opt-panel').classList.remove('hide'); };
+  $('#o-close').onclick = function () { $('#opt-panel').classList.add('hide'); };
+  $('#o-go').onclick = go;
+  $('#o-reset').onclick = function () { KEYS.forEach(function (k) { sel[k] = ''; }); try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } build(); };
+})();
 </script>
 </body>
 </html>
