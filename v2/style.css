@@ -464,3 +464,8 @@ body.explaining #cv{cursor:help}
 #how li{margin:0 0 6px}
 #how small{opacity:.8}
 #how-n{margin-left:auto;font-size:13px}
+#opt-prev{position:fixed;inset:0;z-index:300;background:#000c;display:flex;flex-direction:column}
+#opt-prev.hide{display:none}
+#opt-prev iframe{flex:1;width:100%;border:0;background:#fff}
+#opt-prev-close{position:absolute;right:12px;bottom:12px;z-index:1}
+.is-preview #toast,.is-preview .toast{display:none!important}
