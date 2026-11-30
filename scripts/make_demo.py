@@ -27,7 +27,7 @@ def build_html(standalone=False, base_url='https://agasita.github.io/geko-enar-p
     t = t.replace('<title>エナーとふしぎのシート 体験版</title>', '<title>エナーとふしぎのシート 体験版</title>\n' + ogp, 1)
     t = t.replace('<h1>エナーと<span>ふしぎ</span>のシート</h1>', '<h1>エナーと<span>ふしぎ</span>のシート</h1>\n      <div class="demo-badge">体験版</div>', 1)
     # 4) あそびかた(「編集中」は ステージ作成と まぎらわしい ので「なおす中」)・権利表記。ステージ作成や ほかの 版への リンクは けす
-    t = re.sub(r'<p class="keys">.*?</p>', '<p class="keys">PC：← → 移動／Z・Space はばたき（長押しでふわり）／E「なおす」（時間を止めてブロックを動かす）／R 最初から<br>「なおす」中：ドラッグで範囲を選ぶ／1〜9 道具／Z 戻す／Y やり直す　　スマホ：画面の ◀ ▶ とボタン</p>', t, count=1, flags=re.S)
+    t = re.sub(r'<p class="keys">.*?</p>', '<p class="keys">PC：← → 移動／Z・Space はばたき（長押しでふわり）／E「なおす」（時間を止めてブロックを動かす）／R 最初から<br>「なおす」中：画面を長押し（PCは右クリック）で道具メニュー／ドラッグで範囲を選ぶ／ダブルタップで画面移動／Z 戻す／Y やり直す　　スマホ：画面の ◀ ▶ とボタン</p>', t, count=1, flags=re.S)
     t = re.sub(r'\s*<p class="themes">.*?(?=\n\s*</section>)', '\n      <p class="credit">© 2026 %s　絵・音・文章はすべて自作です（音はプログラムで作っています）。文字は、お使いの端末のフォントを使います。進み具合は、この端末のブラウザの中にだけ保存されます。</p>' % author, t, count=1, flags=re.S)
     t = t.replace('<button id="btn-editor" class="ghost tiny">ステージを作る</button> ', '', 1)
     # タイトルの ボタンは「遊ぶ」と「あそびかた」だけ(図鑑・オープニング・せってい は かくす。ボタン自体は、ゲーム側の 処理の ために のこす)
