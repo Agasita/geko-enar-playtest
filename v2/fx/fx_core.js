@@ -12,13 +12,18 @@
     outCubic: (t) => 1 - Math.pow(1 - t, 3), inOutQuad: (t) => (t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
     outBack: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
   };
-  const rnd = (a, b) => a + Math.random() * (b - a);
+  // 演出専用の乱数(シードできる。ゲームロジックの Math.random には さわらない)
+  let rs = (Date.now() ^ 0x85EBCA6B) >>> 0;
+  const rand = () => { rs = (rs + 0x6D2B79F5) >>> 0; let t = rs; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const rnd = (a, b) => a + rand() * (b - a);
   const pair = (v, d) => (Array.isArray(v) ? v : [v === undefined ? d : v, v === undefined ? d : v]);
 
   const FX = {
-    config: { enabled: true, intensity: 1 },   // 演出の ON/OFF と 強さ(0〜2)。粒子数・シェイク・フラッシュに かかる
+    config: { enabled: true, intensity: 1, allowHitstop: true }, // 演出の ON/OFF と 強さ(0〜2)。allowHitstop=false で、ゲーム時間を止める演出(hitstop)だけ 無効
     presets: {}, events: {},
-    hooks: { shake() {}, flash() {}, hitstop() {}, tone() {}, noise() {} },
+    hooks: { hitstop() {}, tone() {}, noise() {} },   // hitstop = ゲーム時間を止める(ほかは 見た目・音だけ)
+    shake: 0, flash: 0,                                // 画面の ゆれ・フラッシュの 現在値(描画側が 読む。演出時間で 減る)
+    seed(n) { rs = n >>> 0; },
     stats: { particles: 0, ripples: 0, timelines: 0, tweens: 0 },
     zoom: 1,                                   // 画面ズーム(描画側が 読む)。1 = なし
   };
@@ -53,7 +58,7 @@
     TL.push(tl); FX._run(tl, 0); return tl;
   };
   FX.reset = function () { // ステージの やりなおし・きりかえで、演出の 状態を ぜんぶ 初期化
-    for (const p of P) free.push(p); P = []; R = []; TL = []; TW = []; FX.zoom = 1;
+    for (const p of P) free.push(p); P = []; R = []; TL = []; TW = []; FX.zoom = 1; FX.shake = 0; FX.flash = 0;
   };
 
   // ---- 各 step の実行 ----
@@ -67,7 +72,7 @@
       const q = free.pop() || {};
       q.x = tl.x + (rad ? rnd(-rad, rad) : 0); q.y = tl.y + (rad ? rnd(-rad, rad) : 0);
       q.vx = Math.cos(a) * v; q.vy = Math.sin(a) * v; q.g = s.gravity === undefined ? 200 : s.gravity; q.drag = s.drag || 0;
-      q.life = q.max = rnd(li[0], li[1]); q.s = Math.max(1, Math.round(rnd(sz[0], sz[1]))); q.col = c; q.shrink = s.shrink !== false;
+      q.life = q.max = rnd(li[0], li[1]); q.s = Math.max(1, Math.round(rnd(sz[0], sz[1]))); q.col = c; q.shrink = s.shrink !== false; q.fz = s.freeze !== false;
       P.push(q);
     }
   }
@@ -79,10 +84,10 @@
       st.done = true; const I = FX.config.intensity;
       switch (s.type) {
         case 'particles': emitParticles(tl, s); break;
-        case 'shake': FX.hooks.shake((s.amp === undefined ? 4 : s.amp) * I); break;
-        case 'flash': FX.hooks.flash((s.value === undefined ? .2 : s.value) * Math.min(1, I)); break;
-        case 'hitstop': FX.hooks.hitstop((s.sec === undefined ? .06 : s.sec) * Math.min(1, I)); break;
-        case 'ripple': if (R.length < MAX_R) R.push({ x: tl.x, y: tl.y, r0: s.from || 2, r1: (s.radius || 20) * (.6 + .4 * I), t: 0, dur: s.dur || .35, col: s.color === '@' || !s.color ? (tl.color || '#fff') : s.color, w: s.width || 1, ease: E[s.ease] || E.outCubic }); break;
+        case 'shake': FX.shake = Math.max(FX.shake, (s.amp === undefined ? 4 : s.amp) * I); break;
+        case 'flash': FX.flash = Math.max(FX.flash, (s.value === undefined ? .2 : s.value) * Math.min(1, I)); break;
+        case 'hitstop': if (FX.config.allowHitstop) FX.hooks.hitstop((s.sec === undefined ? .06 : s.sec) * Math.min(1, I)); break; // ← ゲーム時間を止める唯一の step
+        case 'ripple': if (R.length < MAX_R) R.push({ x: tl.x, y: tl.y, r0: s.from || 2, r1: (s.radius || 20) * (.6 + .4 * I), t: 0, dur: s.dur || .35, col: s.color === '@' || !s.color ? (tl.color || '#fff') : s.color, w: s.width || 1, ease: E[s.ease] || E.outCubic, fz: s.freeze !== false }); break;
         case 'zoom': FX.zoom = 1; FX.tween(FX, { zoom: 1 + (s.amount || .05) * I }, (s.dur || .1) * .4, 'outQuad', () => FX.tween(FX, { zoom: 1 }, (s.dur || .1) * .6, 'inOutQuad')); break;
         case 'tone': FX.hooks.tone(s.f0 || 440, s.f1 || s.f0 || 440, s.dur || .1, s.wave || 'square', s.vol === undefined ? .05 : s.vol, s.pitchVar === undefined ? .04 : s.pitchVar); break;
         case 'noise': FX.hooks.noise(s.dur || .08, s.vol === undefined ? .04 : s.vol); break;
@@ -92,18 +97,21 @@
   };
 
   // ---- 毎フレーム ----
-  FX.update = function (dt) {
+  // dt = 演出時間(ゲームの実時間)。frozen = いま ゲーム時間が 止まっている(ヒットストップ)。止まる指定(freeze)の 粒・波紋だけ いっしょに 止まる
+  FX.update = function (dt, frozen) {
+    if (FX.shake > 0) FX.shake = Math.max(0, FX.shake - 30 * dt);
+    if (FX.flash > 0) FX.flash = Math.max(0, FX.flash - dt);
     if (TL.length) { const keep = []; for (const tl of TL) if (FX._run(tl, dt)) keep.push(tl); TL = keep; }
     if (TW.length) { const keep = []; for (const w of TW) { w.t += dt; const k = Math.min(1, w.t / w.dur), e = w.ease(k); for (const key in w.to) w.obj[key] = w.from[key] + (w.to[key] - w.from[key]) * e; if (k >= 1) { if (w.done) w.done(); } else keep.push(w); } TW = keep; }
     let n = 0;
     for (let i = 0; i < P.length; i++) {
-      const q = P[i]; q.life -= dt;
+      const q = P[i]; if (frozen && q.fz) { P[n++] = q; continue; } q.life -= dt;
       if (q.life <= 0) { free.push(q); continue; }
       if (q.drag) { const d = Math.max(0, 1 - q.drag * dt); q.vx *= d; q.vy *= d; }
       q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; P[n++] = q;
     }
     P.length = n;
-    if (R.length) { const keep = []; for (const r of R) { r.t += dt; if (r.t < r.dur) keep.push(r); } R = keep; }
+    if (R.length) { const keep = []; for (const r of R) { if (!(frozen && r.fz)) r.t += dt; if (r.t < r.dur) keep.push(r); } R = keep; }
     FX.stats.particles = P.length; FX.stats.ripples = R.length; FX.stats.timelines = TL.length; FX.stats.tweens = TW.length;
   };
 

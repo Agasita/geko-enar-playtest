@@ -116,6 +116,10 @@
     }
   }
 
+  // 見た目・音だけに つかう乱数(ロジックの Math.random とは べつの列。演出の ON/OFF や数で、ゲームの乱数列が ずれない)
+  let _vs = (Date.now() ^ 0x9E3779B9) >>> 0;
+  const vr = () => { _vs = (_vs + 0x6D2B79F5) >>> 0; let t = _vs; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
   // ===== おと(WebAudio) =====
   let ac = null, muted = false;
   function audio() {
@@ -128,7 +132,7 @@
   BGM.attach(() => ac || null, () => muted);
   ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, () => audio(), { passive: true }));
   // 効果音の出口: BGMと おなじ リバーブ(music.js)に すこし かける。ピッチも 毎回 ちょっと ゆらして、同じ音の くりかえしを ぬけさせる
-  const jit = (f) => f * (1 + (Math.random() - .5) * .06);
+  const jit = (f) => f * (1 + (vr() - .5) * .06);
   const out = (a) => BGM.sfxIn(a) || a.destination;
   function tone(f0, f1, dur, type, vol, nj) {
     const a = audio(); if (!a || muted) return;
@@ -141,7 +145,7 @@
   function noise(dur, vol) {
     const a = audio(); if (!a || muted) return;
     const b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    for (let i = 0; i < d.length; i++) d[i] = (vr() * 2 - 1) * (1 - i / d.length);
     const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol || .05; s.buffer = b; s.connect(g); g.connect(out(a)); s.start();
   }
   let gemCombo = 0, gemLast = 0, introUntil = 0; // introUntil: ステージ紹介(ジングル)が おわるじこく。BGMは そのあとから はじまる
@@ -163,8 +167,8 @@
   // ===== 演出モジュール(fx/fx_core.js)との つなぎ。?fx=1 のときだけ 有効(PoC)。ゲームの判定には さわらず、見た目・音だけを 出す =====
   const FXON = !!window.FX && /[?&]fx=1/.test(location.search);
   if (FXON) FX.bind({
-    shake(v) { G.shake = Math.max(G.shake, v); }, flash(v) { G.flash = Math.max(G.flash, v); }, hitstop(s) { G.hitstop = Math.max(G.hitstop, s); },
-    tone(f0, f1, d, w, v, pv) { const j = 1 + (Math.random() - .5) * 2 * pv; tone(f0 * j, f1 * j, d, w, v, true); }, noise(d, v) { noise(d, v); },
+    hitstop(s) { G.hitstop = Math.max(G.hitstop, s); }, // 唯一、ゲーム時間を止める演出。FX.config.allowHitstop で ひとまとめに 無効にできる
+    tone(f0, f1, d, w, v, pv) { const j = 1 + (vr() - .5) * 2 * pv; tone(f0 * j, f1 * j, d, w, v, true); }, noise(d, v) { noise(d, v); },
   });
   const fxEmit = (ev, x, y, color, legacy) => { if (FXON) FX.emit(ev, { x, y, color }); else legacy(); }; // FXが 有効なら プリセットで、無効なら これまでの 演出
 
@@ -212,6 +216,7 @@
   if (window.GFXX) window.GFXX.tune = TU; // 窓のくるりの速さも、パネルから
   if (ENER) document.body.classList.add('ener');
   const input = { left: false, right: false, down: false, up: false, jumpHeld: false, jumpP: false, atkP: false, dashP: false, editP: false };
+  GameInput.attach(input, () => G.mode === 'play' && !!G.edit && !G.edit.on && !(G.xpl && G.xpl.on)); // 操作できる(ゲーム内時間が すすむ)状態か
 
   // ===== レベル読み込み =====
   function loadLevel(i) {
@@ -232,7 +237,7 @@
     G.checks = lv.checks.map(c => ({ x: c[0] * T, y: c[1] * T, on: false }));
     G.flag = { x: lv.flag[0] * T, y: lv.flag[1] * T - 16, w: 16, h: 32 };
     G.respawn = { x: lv.start[0] * T + 3, y: lv.start[1] * T + 2 };
-    G.bullets = []; G.parts = []; if (FXON) FX.reset();
+    G.bullets = []; G.parts = []; if (FXON) FX.reset(); GameInput.reset();
     G.spent = 0; G.assisted = false; G.energy = lv.energy; G.gems = 0; G.deaths = 0; G.hits = 0; G.time = 0; G.hintShown = {};
     if (!practice && lv.tools.length && !lv.regen && save.fails && (save.fails[lv.id] || 0) >= 3 && !EDITOR_TEST) { G.maxE = G.energy = Math.ceil(lv.energy * 1.5); G.assisted = true; }
     if (G.xpl && G.xpl.on) setExplain(false);
@@ -350,18 +355,18 @@
   // ===== プレイヤー =====
   // あそびごこちの演出用。ほこり(よこにひろがる)・きらめきのわ・ふきあがる紙ふぶき
   function spawnDust(x, y, n, spd) {
-    for (let i = 0; i < n; i++) { const d = i % 2 ? 1 : -1, s = spd * (.4 + Math.random() * .6); G.parts.push({ x: x + d * 2, y, vx: d * s, vy: -6 - Math.random() * 14, g: 40, s: 2 + (Math.random() < .35 ? 1 : 0), life: .28 + Math.random() * .2, col: Math.random() < .5 ? '#fff' : '#E4ECF8' }); }
+    for (let i = 0; i < n; i++) { const d = i % 2 ? 1 : -1, s = spd * (.4 + vr() * .6); G.parts.push({ x: x + d * 2, y, vx: d * s, vy: -6 - vr() * 14, g: 40, s: 2 + (vr() < .35 ? 1 : 0), life: .28 + vr() * .2, col: vr() < .5 ? '#fff' : '#E4ECF8' }); }
   }
   function spawnRing(x, y, n, spd, col) {
     for (let i = 0; i < n; i++) { const a = i / n * 6.283; G.parts.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, g: 0, s: 2, life: .35, col }); }
-    for (let i = 0; i < 4; i++) G.parts.push({ x: x + (Math.random() - .5) * 10, y: y + (Math.random() - .5) * 6, vx: (Math.random() - .5) * 10, vy: -22 - Math.random() * 16, g: -10, s: 1, life: .6 + Math.random() * .3, col: '#fff' });
+    for (let i = 0; i < 4; i++) G.parts.push({ x: x + (vr() - .5) * 10, y: y + (vr() - .5) * 6, vx: (vr() - .5) * 10, vy: -22 - vr() * 16, g: -10, s: 1, life: .6 + vr() * .3, col: '#fff' });
   }
   const CONFETTI = ['#F5C842', '#E8563F', '#4C9BE8', '#70AD47', '#F29B3A', '#fff'];
   function spawnConfetti(x, y, n) {
-    for (let i = 0; i < n; i++) { const a = -1.57 + (Math.random() - .5) * 2.2, s = 70 + Math.random() * 110; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 220, s: 2 + (i % 3 === 0 ? 1 : 0), life: 1 + Math.random() * .7, col: CONFETTI[i % CONFETTI.length] }); }
+    for (let i = 0; i < n; i++) { const a = -1.57 + (vr() - .5) * 2.2, s = 70 + vr() * 110; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 220, s: 2 + (i % 3 === 0 ? 1 : 0), life: 1 + vr() * .7, col: CONFETTI[i % CONFETTI.length] }); }
   }
   function spawnParts(x, y, n, col, sp) {
-    for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = (sp || 60) * (.3 + Math.random()); G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, life: .35 + Math.random() * .3, col: col || '#fff' }); }
+    for (let i = 0; i < n; i++) { const a = vr() * 6.28, s = (sp || 60) * (.3 + vr()); G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, life: .35 + vr() * .3, col: col || '#fff' }); }
   }
   function hurtPlayer(src, spike) {
     const p = G.p; if (p.inv > 0 || p.dead || G.cleared) return;
@@ -381,7 +386,7 @@
   const MISS_TEXT = { hp: 'ライフが なくなった…', spike: 'とげに ささった…', fall: 'あなに おちちゃった…', crush: 'はさまれちゃった…' };
   function respawnPlayer() {
     const hp = 3; G.p = newPlayer(G.respawn.x, G.respawn.y); G.p.hp = hp; G.p.inv = 1; G.cam.x = G.cam.x; G.flash = .3;
-    BGM.restart(); UI.wipe(null); snapCam(); G.hitstop = .25; // BGMを 頭から ならしなおす
+    GameInput.reset(); BGM.restart(); UI.wipe(null); snapCam(); G.hitstop = .25; // BGMを 頭から ならしなおす
   }
   function updatePlayer(dt) {
     const p = G.p;
@@ -459,8 +464,8 @@
     // 手ごたえ: はしるときの小さなほこり、ふわりのときのきらめき
     p.fxT = (p.fxT || 0) - dt;
     if (p.fxT <= 0 && !p.dead) {
-      if (p.ground && Math.abs(p.vx) > 70) { p.fxT = .14; G.parts.push({ x: p.x + 5 - p.face * 4, y: p.y + 14, vx: -p.face * (8 + Math.random() * 10), vy: -4 - Math.random() * 6, g: 20, s: 1 + (Math.random() < .3 ? 1 : 0), life: .22 + Math.random() * .12, col: Math.random() < .5 ? '#fff' : '#E4ECF8' }); }
-      else if (p.hovering) { p.fxT = .06; G.parts.push({ x: p.x + 5 + (Math.random() - .5) * 6, y: p.y + 14, vx: (Math.random() - .5) * 8, vy: 10 + Math.random() * 14, g: 0, s: 1, life: .3 + Math.random() * .2, col: Math.random() < .5 ? '#FFF6C8' : '#fff' }); }
+      if (p.ground && Math.abs(p.vx) > 70) { p.fxT = .14; G.parts.push({ x: p.x + 5 - p.face * 4, y: p.y + 14, vx: -p.face * (8 + vr() * 10), vy: -4 - vr() * 6, g: 20, s: 1 + (vr() < .3 ? 1 : 0), life: .22 + vr() * .12, col: vr() < .5 ? '#fff' : '#E4ECF8' }); }
+      else if (p.hovering) { p.fxT = .06; G.parts.push({ x: p.x + 5 + (vr() - .5) * 6, y: p.y + 14, vx: (vr() - .5) * 8, vy: 10 + vr() * 14, g: 0, s: 1, life: .3 + vr() * .2, col: vr() < .5 ? '#FFF6C8' : '#fff' }); }
     }
   }
   function moveX(e, dx) {
@@ -631,7 +636,7 @@
     // (となりの あつい ブロックで にげる うごきは なくなった)
     const tx0 = e.gx * T + 1, ty0 = e.gy * T + 2;
     { const mvm = e.magOn ? G.mgs.find(m => m.cells.some(c => c[0] === e.gx && c[1] === e.gy)) : null; e.x = tx0 + (mvm ? mvm.dx * mvm.off * T : 0); e.y = ty0 + (mvm ? mvm.dy * mvm.off * T : 0); } // うごく 磁石に ついて いく
-    if (e.mv > 0) { e.mv -= dt; const k = Math.max(0, e.mv / .5); if (Math.random() < dt * 40) { const sd = Math.random() < .5 ? -1 : 1; G.parts.push({ x: e.x + 7 + sd * 5, y: e.y + 3, vx: sd * (25 + Math.random() * 35), vy: -50 - Math.random() * 40, g: 260, s: 2, life: .45 + Math.random() * .25, col: Math.random() < .5 ? '#8FD0FF' : '#D6EEFF' }); } e.x = tx0 - e.fdx * T * k; e.y = ty0 - e.fdy * T * k; if (e.mv <= 0) { e.mv = 0; e.x = tx0; e.y = ty0; } }
+    if (e.mv > 0) { e.mv -= dt; const k = Math.max(0, e.mv / .5); if (vr() < dt * 40) { const sd = vr() < .5 ? -1 : 1; G.parts.push({ x: e.x + 7 + sd * 5, y: e.y + 3, vx: sd * (25 + vr() * 35), vy: -50 - vr() * 40, g: 260, s: 2, life: .45 + vr() * .25, col: vr() < .5 ? '#8FD0FF' : '#D6EEFF' }); } e.x = tx0 - e.fdx * T * k; e.y = ty0 - e.fdy * T * k; if (e.mv <= 0) { e.mv = 0; e.x = tx0; e.y = ty0; } }
   }
   function updateEnemies(dt) {
     const p = G.p;
@@ -1159,7 +1164,7 @@
     if (!hit.size) return;
     for (const key of hit) {
       const [tx, ty] = key.split(',').map(Number); G.front[ty][tx] = TL.STONE; G.col[ty][tx] = 0;
-      for (let i = 0; i < 5; i++) G.parts.push({ x: tx * T + 3 + Math.random() * 10, y: ty * T + 4 + Math.random() * 6, vx: (Math.random() - .5) * 14, vy: -26 - Math.random() * 22, g: -14, s: 2 + (i % 2), life: .5 + Math.random() * .4, col: i % 2 ? '#FFFFFF' : '#DDE7F0' });
+      for (let i = 0; i < 5; i++) G.parts.push({ x: tx * T + 3 + vr() * 10, y: ty * T + 4 + vr() * 6, vx: (vr() - .5) * 14, vy: -26 - vr() * 22, g: -14, s: 2 + (i % 2), life: .5 + vr() * .4, col: i % 2 ? '#FFFFFF' : '#DDE7F0' });
     }
     SFX.melt(); G.shake = Math.max(G.shake, 1);
   }
@@ -1224,6 +1229,7 @@
     if (G.mode !== 'play') return;
     if (G.edit.on) { G.frame++; G.shake = 0; return; } // 編集中は、判定セルも扉も うごかさない(結果は、編集を終えてから)
     if (G.hitstop > 0) { G.hitstop -= dt; return; }
+    GameInput.begin(); // ヒットストップ中に とどいた入力も、ここで ゲーム内フレームの 順に はんえいされる
     G.frame++; G.t += dt; if (G.zoomT > 0) G.zoomT = Math.max(0, G.zoomT - dt);
     if (!G.cleared) G.time += dt;
     updateDoors(dt); updateLifts(dt); updateMagnets(dt); meltCheck(); updatePlayer(dt); updateEnemies(dt); updatePickups();
@@ -1231,7 +1237,6 @@
     for (const q of G.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.g === undefined ? 200 : q.g) * dt; q.life -= dt; }
     if (G.cleared && G.confT < .6) { const before = Math.floor(G.confT / .2); G.confT += dt; if (Math.floor(G.confT / .2) !== before) spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 14); }
     G.parts = G.parts.filter(q => q.life > 0);
-    if (FXON) FX.update(dt);
     G.pick = G.pick.filter(k => !k.got);
     if (G.shake > 0) G.shake = Math.max(0, G.shake - 30 * dt);
     if (G.flash > 0) G.flash -= dt;
@@ -1241,7 +1246,7 @@
     const ct = camTarget(), tx = ct.x, ty = ct.y;
     if (!G.p.dead) { G.cam.x += (tx - G.cam.x) * Math.min(1, dt * 7); G.cam.y += (ty - G.cam.y) * Math.min(1, dt * 5); } // ミスのあいだは カメラを とめる
     if (G.cleared) G.clearT += dt;
-    input.jumpP = input.atkP = input.dashP = input.editP = false;
+    GameInput.end();
   }
 
   // ===== 描画 =====
@@ -1672,7 +1677,7 @@
   function render() {
     if (!G.level) return;
     updateRibbon(); updateModeMark();
-    G.sx = (G.shake && !G.edit.on) ? (Math.random() - .5) * G.shake : 0;
+    const shk = Math.max(G.shake, FXON ? FX.shake : 0); G.sx = (shk && !G.edit.on) ? (vr() - .5) * shk : 0;
     const sg = splitGeom();
     if (sg) drawSplit(sg); else {
     drawBackground();
@@ -1680,7 +1685,7 @@
     drawWorld();
     if (G.fog) drawFog(); }
     if (EXCEL) GFXX.frame(ctx, G, G.level, W, H);
-    if (G.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (G.flash * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
+    const fl = Math.max(G.flash, FXON ? FX.flash : 0); if (fl > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, fl * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
     if (G.edit.on) { drawEditOverlay(); drawSplitMark(); UI.helpText(); }
     if (G.xpl && G.xpl.on) drawXplOverlay();
     drawInset();
@@ -1743,12 +1748,10 @@
   const KEYS = {
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', ArrowUp: 'up', KeyW: 'up',
   };
+  // デバイス(キーボード・タッチ)の入力は、ぜんぶ ここから GameInput(input.js)へ。ゲーム内時間への ならべなおしは そちらで ぎょうう
   function press(name, v) {
-    if (name === 'left' || name === 'right' || name === 'down' || name === 'up') input[name] = v;
-    else if (name === 'jump') { if (v && !input.jumpHeld) input.jumpP = true; input.jumpHeld = v; }
-    else if (name === 'attack') { if (v) input.atkP = true; }
-    else if (name === 'dash') { if (v) input.dashP = true; }
-    else if (name === 'edit') { if (v) toggleEdit(); }
+    if (name === 'edit') { if (v) toggleEdit(); return; }
+    GameInput.push(name, v);
   }
   function toggleEdit() { if (G.mode === 'play') setEdit(!G.edit.on); }
   addEventListener('keydown', (e) => {
@@ -1780,7 +1783,7 @@
     if (KEYS[e.code]) press(KEYS[e.code], false);
     if (e.code === 'Space' || e.code === 'KeyZ' || e.code === 'KeyK') press('jump', false);
   });
-  addEventListener('blur', () => { input.left = input.right = input.down = input.up = input.jumpHeld = false; });
+  addEventListener('blur', () => { GameInput.blur(); });
   // タッチボタン
   document.querySelectorAll('[data-btn]').forEach((b) => {
     const name = b.dataset.btn;
@@ -2304,7 +2307,7 @@
     X.on = on; X.hit = null; document.body.classList.toggle('explaining', on);
     ['#btn-xpl', '#rb-xpl', '#lb-xpl'].forEach(s => { const b = $(s); if (b) b.classList.toggle('on', on); });
     if (on) { $('#xpl-t').textContent = '？ せつめいモード'; $('#xpl-d').textContent = 'ブロック・てき・しかけを タップすると、せつめいが でるよ。ドラッグで 画面を うごかせる。'; $('#xpl').classList.remove('top'); }
-    else { input.left = input.right = input.down = input.up = input.jumpHeld = false; input.jumpP = false; render(); }
+    else { GameInput.blur(); render(); }
   }
   {
     let dn = null;
@@ -2458,6 +2461,14 @@
   }
 
   // ===== メインループ =====
+  // 1ステップ(固定 DT)の 進めかた。入力 → ゲームロジック(update) → 演出、の順。ゲーム時間(update)と 演出時間(FX.update)は 別。
+  // ヒットストップ中は、ゲーム時間だけが 止まる。演出は ふつうに すすみ、「止める」と きめた粒だけ いっしょに 止まる
+  function stepOnce(dt) {
+    const live = G.mode === 'play' && !!G.edit && !G.edit.on && !(G.xpl && G.xpl.on), frozen = live && G.hitstop > 0;
+    GameInput.tick(frozen);
+    update(dt);
+    if (FXON && G.mode === 'play') FX.update(dt, frozen);
+  }
   let last = performance.now(), acc = 0;
   function loop(now) {
     requestAnimationFrame(loop);
@@ -2465,7 +2476,7 @@
     if (G.xpl && G.xpl.on) { if (G.mode !== 'play') setExplain(false); else { last = now; syncBGM(); render(); return; } } // せつめいモード: 時間を とめる
     syncBGM();
     acc += Math.min(.1, (now - last) / 1000); last = now;
-    while (acc >= DT) { update(DT); acc -= DT; }
+    while (acc >= DT) { stepOnce(DT); acc -= DT; }
     render();
   }
   loadLevel(0); render(); UI.title();
@@ -2480,7 +2491,7 @@
   requestAnimationFrame(loop);
 
   // ===== テストようの口(自どうプレイが使う) =====
-  window.__geko = { OP,
+  window.__geko = { OP, stepOnce,
     G, input, press, update, render, UI, LEVELS, T, TL, COLORS, TOOLS, makeEnemy, setEdit, undoEdit, redoEdit, runPlan, planFor, normRect,
     // 自どうプレイ・テストよう: {tool, rect, dst, srcCell, col, opts} を指定して、実際のなおすとおなじ処理をぎょうう
     runTool(spec) {
@@ -2488,7 +2499,7 @@
       const plan = planFor(spec.tool, { rect: spec.rect, dst: spec.dst, srcCell: spec.srcCell, col: spec.col, fcolor: spec.fcolor });
       const ok = runPlan(plan); return { ok, msg: ok ? '' : (plan.msg || E.msg) };
     },
-    step(n) { for (let i = 0; i < n; i++) update(DT); },
+    step(n) { for (let i = 0; i < n; i++) stepOnce(DT); },
     start(i) { UI.start(i); G.paused = true; },
   };
 })();
