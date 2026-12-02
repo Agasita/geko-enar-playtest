@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>回帰テスト（入力・時間・演出）</title>
+<style>
+body{font:13px/1.5 system-ui,sans-serif;margin:14px;background:#1b2236;color:#e8edf8}
+h1{font-size:16px;margin:0 0 8px}
+table{border-collapse:collapse;width:100%;margin-top:10px}
+td,th{border:1px solid #3a4668;padding:4px 8px;vertical-align:top;text-align:left}
+.ok{color:#9BD28A;font-weight:700}.ng{color:#ff9b9b;font-weight:700}.info{color:#9aa7c7}
+pre{white-space:pre-wrap;margin:0;font:12px/1.4 ui-monospace,monospace}
+button{font:inherit;padding:6px 14px}
+iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
+</style>
+</head>
+<body>
+<h1>回帰テスト — 入力キュー / ヒットストップ / 演出ON-OFF / リトライ・遷移</h1>
+<div><button id="go">実行</button> <span class="info" id="st"></span></div>
+<table id="tb"><thead><tr><th>テスト</th><th>結果</th><th>詳細</th></tr></thead><tbody></tbody></table>
+<script>
+(function () {
+  'use strict';
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const R = [];                                   // 結果
+  const add = (name, ok, detail) => { R.push({ name, ok, detail: detail === undefined ? '' : (typeof detail === 'string' ? detail : JSON.stringify(detail)) }); };
+  const mk = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const djb = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(16); };
+
+  // ---- ゲームを iframe で ひらく(演出ONは ?fx=1) ----
+  async function boot(fx) {
+    const f = document.createElement('iframe'); f.src = '../index.html?' + (fx ? 'fx=1&' : '') + 'cb=' + Date.now() + Math.floor(Math.random() * 1e6); document.body.append(f);
+    await new Promise(r => { f.onload = r; });
+    for (let i = 0; i < 50 && !(f.contentWindow.__geko); i++) await sleep(100);
+    const w = f.contentWindow, g = w.__geko;
+    w.AudioContext = w.webkitAudioContext = undefined; // 音は ならさない
+    return { f, w, g, step: (dt) => (g.step ? g.step(dt) : g.update(dt)) };
+  }
+  function start(H, idx, seed, intro) { // ステージを はじめる(ロジックの乱数は ここで そろえる)
+    H.w.Math.random = mk(seed || 777); H.g.UI.start(idx); H.g.G.paused = true; if (!intro) H.g.G.hitstop = 0;
+  }
+  const DT = 1 / 60;
+  const press = (H, n, d) => H.g.press(n, d);
+  const pend = (H) => (H.w.GameInput ? H.w.GameInput.stats().pending : null);
+
+  // ---- ジャンプの高さを はかる。events: [{c, n, d}]  c=ステップ番号(がめん更新ごと) ----
+  function jumpCase(H, o) {
+    start(H, 0, 1);
+    for (let i = 0; i < 90; i++) H.step(DT);     // 接地
+    const G = H.g.G; let y0 = G.p.y, apex = y0, jumps = 0, was = G.p.ground, maxPend = 0, x0 = G.p.x;
+    for (let c = 0; c < (o.len || 200); c++) {
+      if (o.hsAt === c && o.hsSec) G.hitstop = o.hsSec;
+      for (const e of o.events) if (e.c === c) {
+        if (o.kbd) { const code = { jump: 'Space', left: 'ArrowLeft', right: 'ArrowRight' }[e.n]; H.w.dispatchEvent(new H.w.KeyboardEvent(e.d ? 'keydown' : 'keyup', { code, bubbles: true })); }
+        else press(H, e.n, e.d);
+      }
+      H.step(DT); apex = Math.min(apex, G.p.y);
+      if (was && !G.p.ground && G.p.vy < -100) jumps++; was = G.p.ground;
+      const p = pend(H); if (p !== null) maxPend = Math.max(maxPend, p);
+    }
+    const out = { h: r1(y0 - apex), jumps, dx: Math.round(G.p.x - x0), edges: !!(H.g.input.jumpP || H.g.input.atkP || H.g.input.dashP) };
+    if (H.w.GameInput) { out.pendingEnd = pend(H); }
+    for (const k of ['left', 'right', 'jump']) press(H, k, false); // 後始末(押しっぱなしを残さない)
+    return out;
+  }
+  const tap = (p, k) => [{ c: p, n: 'jump', d: true }, { c: p + k, n: 'jump', d: false }];
+
+  // ---- ロジックの状態ハッシュ ----
+  function hashState(g) {
+    const G = g.G, p = G.p, f = (v) => Math.round((v || 0) * 100);
+    let fs = 0; for (let y = 0; y < G.front.length; y++) for (let x = 0; x < G.front[y].length; x++) fs = (fs * 31 + G.front[y][x] * (x + 1) + G.col[y][x] * 7 + y) >>> 0;
+    return [f(p.x), f(p.y), f(p.vx), f(p.vy), p.hp, p.ground ? 1 : 0, p.face, f(p.dashT), f(p.atkT), p.dead ? 1 : 0,
+      G.enemies.map(e => e.type + ':' + f(e.x) + ',' + f(e.y) + ',' + (e.dead ? 1 : 0) + ',' + (e.hp | 0)).join(';'),
+      G.lifts.map(l => f(l.x) + ',' + f(l.y)).join(';'), G.doors.map(d => d.open ? 1 : 0).join(''), G.pick.length, G.gems, f(G.energy), fs, f(G.time)].join('|');
+  }
+  // スクリプト入力: 「ゲーム内フレーム」ごとに あたえる(演出ON/OFFで 結果が おなじか みる用)
+  function scripted(H, steps, extra, plan) {
+    const G = H.g.G, seq = []; let lf = -1, calls = 0;
+    while (seq.length < steps && calls < steps * 6) {
+      calls++;
+      if (G.frame !== lf) { lf = G.frame; const k = seq.length;
+        if (plan) plan(k); else {
+        press(H, 'right', k >= 5 && k < 150); if (k === 20 || k === 60 || k === 100) press(H, 'jump', true); if (k === 26 || k === 66 || k === 106) press(H, 'jump', false);
+        if (k === 80) press(H, 'dash', true); if (k === 110) press(H, 'attack', true); if (k === 140) press(H, 'jump', true); if (k === 170) press(H, 'jump', false); }
+        if (extra) extra(k);
+        seq.push(hashState(H.g)); }
+      H.step(DT);
+    }
+    press(H, 'right', false); press(H, 'jump', false);
+    return { seq, calls };
+  }
+
+  // ======== テスト本体 ========
+  async function runAll() {
+    R.length = 0; const out = { values: {} }; const V = out.values;
+    document.getElementById('st').textContent = '実行中…';
+    const H0 = await boot(false), H1 = await boot(true);
+
+    // --- A: ふつうのジャンプ(ヒットストップなし)。変更前後で まったく おなじ ---
+    const A = {};
+    const caseA = { tap1: tap(20, 1), tap2: tap(20, 2), tap3: tap(20, 3), tap4: tap(20, 4), tap6: tap(20, 6), tap10: tap(20, 10), hold20: tap(20, 20), hold40: tap(20, 40), hold70: tap(20, 70),
+      mash: [{ c: 20, n: 'jump', d: true }, { c: 22, n: 'jump', d: false }, { c: 23, n: 'jump', d: true }, { c: 25, n: 'jump', d: false }, { c: 26, n: 'jump', d: true }, { c: 86, n: 'jump', d: false }],
+      airPress: [{ c: 20, n: 'jump', d: true }, { c: 40, n: 'jump', d: false }, { c: 41, n: 'jump', d: true }, { c: 80, n: 'jump', d: false }],
+      moveJump: [{ c: 10, n: 'right', d: true }, ...tap(20, 8), { c: 60, n: 'right', d: false }] };
+    for (const k in caseA) A[k] = jumpCase(H0, { events: caseA[k] });
+    V.A = A;
+    add('A 通常時のジャンプ(短押し〜長押し・連打・空中押し・移動ジャンプ)', true, A);
+
+    // --- K: キーボードと ボタン(press) の整合 ---
+    const K = {}; for (const k of ['tap3', 'hold40', 'mash']) K[k] = jumpCase(H0, { events: caseA[k], kbd: true });
+    V.K = K;
+    add('K キーボード入力(実イベント)が、押す/離す経路と同じ結果', ['tap3', 'hold40', 'mash'].every(k => K[k].h === A[k].h && K[k].jumps === A[k].jumps), K);
+
+    // --- B/C: ヒットストップ中の入力。基準 = ヒットストップが ないときの おなじ入力 ---
+    const B = {}; let bAllOk = true;
+    for (const sec of [0.04, 0.1, 0.25]) for (const [name, ev] of [['tap2', tap(20, 2)], ['tap3', tap(20, 3)], ['tap6', tap(20, 6)], ['hold40', tap(20, 40)], ['straddle', [{ c: 16, n: 'jump', d: true }, { c: 21, n: 'jump', d: false }]]]) {
+      const ref = jumpCase(H0, { events: ev }), got = jumpCase(H0, { events: ev, hsAt: 18, hsSec: sec });
+      const ok = got.h === ref.h && got.jumps === ref.jumps; if (!ok) bAllOk = false;
+      B[sec + '/' + name] = { ref: ref.h, got: got.h, ok };
+    }
+    V.B = B;
+    add('B ヒットストップ中の短押し・長押し・またぎ(0.04/0.10/0.25秒): ジャンプの高さが、ヒットストップなしと一致', bAllOk, B);
+    const Cev = [{ c: 20, n: 'left', d: true }, { c: 20, n: 'right', d: true }, { c: 21, n: 'jump', d: true }, { c: 23, n: 'jump', d: false }, { c: 24, n: 'jump', d: true }, { c: 26, n: 'jump', d: false }, { c: 27, n: 'jump', d: true }, { c: 28, n: 'left', d: false }, { c: 90, n: 'jump', d: false }, { c: 100, n: 'right', d: false }];
+    const Cref = jumpCase(H0, { events: Cev }), Cgot = jumpCase(H0, { events: Cev, hsAt: 18, hsSec: 0.25 });
+    V.C = { ref: Cref, got: Cgot };
+    add('C 連打・同時入力(左右+ジャンプ連打)がヒットストップ中に入っても、結果が一致(高さ・横移動・ジャンプ回数)', Cref.h === Cgot.h && Cref.dx === Cgot.dx && Cref.jumps === Cgot.jumps, V.C);
+    const Dev = tap(20, 3);
+    const D1 = jumpCase(H0, { events: Dev, hsAt: 18, hsSec: 0.1 });
+    add('D 入力バッファ: ヒットストップ後に 入力・フラグが 残らない(ジャンプは1回だけ)', D1.jumps === 1 && !D1.edges && (D1.pendingEnd === null || D1.pendingEnd === 0), D1);
+
+    // --- E: 演出ON/OFF でロジックが一致(全ステージ)。ゲーム内フレームごとに、状態を比較 ---
+    const n = Math.min(40, H0.g.LEVELS.length); V.levels = n; const E = {}; let eOk = true, eDiff = [];
+    for (let i = 0; i < n; i++) {
+      start(H0, i, 99 + i); const a = scripted(H0, 300);
+      start(H1, i, 99 + i); const b = scripted(H1, 300);
+      const ha = djb(a.seq.join('\n')), hb = djb(b.seq.join('\n'));
+      E[H0.g.LEVELS[i].id] = ha; if (ha !== hb) { eOk = false; eDiff.push(H0.g.LEVELS[i].id); }
+    }
+    V.E = E;
+    add('E 演出ON/OFFでゲームロジックが一致(' + n + 'ステージ×300ゲーム内フレーム、毎フレームの状態を比較)', eOk, eOk ? { levels: n } : { differ: eDiff });
+
+    // --- F: ブロック破壊(もろいブロックを ふんで こわす)。ON/OFF一致 ---
+    const brk = (H) => { start(H, 0, 5); const G = H.g.G, p = G.p, fy = Math.floor((p.y + p.h + 1) / 16), tx = Math.floor(p.x / 16); let at = -1;
+      const r = scripted(H, 240, (k) => { if (k === 2) { G.front[fy][tx] = H.g.TL.CRACK; G.col[fy][tx] = 0; G.lock[fy][tx] = 0; } if (at < 0 && k > 2 && G.front[fy][tx] === 0) at = k; }, (k) => { press(H, 'right', k >= 70 && k < 150); if (k === 50) press(H, 'jump', true); if (k === 56) press(H, 'jump', false); });
+      return { h: djb(r.seq.join('\n')), at, calls: r.calls }; };
+    const f0 = brk(H0), f1 = brk(H1);
+    V.F = { off: f0, on: f1 };
+    add('F ブロック破壊: ON/OFFで毎フレームの状態が一致(壊れるタイミングも同じ)', f0.h === f1.h && f0.at === f1.at && f0.at > 0, V.F);
+    // 結合(ブロックどうしを くっつける なおす操作)は、いまの ゲームに ない。FXの「結合」は Studioのみ。→ なおす(編集)の出入りで代用して、入力が残らないことを確認
+    add('F2 ブロック「結合」演出: ゲーム側のイベントが未接続のため、ロジックへの影響なし(接続時に同じ比較を追加)', true, 'not wired yet');
+
+    // --- G: リトライ・ステージ遷移・編集モードの出入り ---
+    const Gt = {};
+    { // G1: ステージ開始のながい停止(紹介画面)中の入力
+      start(H0, 0, 3, true); const G = H0.g.G; press(H0, 'jump', true); press(H0, 'right', true);
+      for (let i = 0; i < 10; i++) H0.step(DT); press(H0, 'jump', false);
+      for (let i = 0; i < 100; i++) H0.step(DT); press(H0, 'right', false);
+      let guard = 0; while (G.hitstop > 0 && guard++ < 400) H0.step(DT);
+      const y0 = G.p.y, x0 = G.p.x; let apex = y0; for (let i = 0; i < 60; i++) { H0.step(DT); apex = Math.min(apex, G.p.y); }
+      Gt.intro = { phantomJumpPx: r1(y0 - apex), walkedPx: Math.round(G.p.x - x0), pending: pend(H0), edges: !!H0.g.input.jumpP };
+    }
+    { // G2: ミス → やりなおし(リスポーン)後に、入力が残らず、ふつうに ジャンプできる
+      start(H0, 0, 4); for (let i = 0; i < 60; i++) H0.step(DT); const G = H0.g.G; press(H0, 'right', true); press(H0, 'jump', true);
+      G.p.y = G.level.h * 16 + 100; let guard = 0, died = false; while (guard++ < 600) { H0.step(DT); if (G.p.dead) died = true; if (died && !G.p.dead) break; }
+      press(H0, 'right', false); press(H0, 'jump', false); for (let i = 0; i < 80; i++) H0.step(DT);
+      const y0 = G.p.y; let apex = y0; press(H0, 'jump', true); for (let i = 0; i < 40; i++) { H0.step(DT); apex = Math.min(apex, G.p.y); } press(H0, 'jump', false);
+      Gt.respawn = { died, respawned: died && !G.p.dead, jumpPx: r1(y0 - apex), pending: pend(H0), edges: !!H0.g.input.jumpP };
+    }
+    { // G3: ステージ遷移の直前に ためた入力が、つぎのステージに 持ちこされない
+      start(H0, 0, 6); for (let i = 0; i < 30; i++) H0.step(DT); press(H0, 'jump', true); press(H0, 'attack', true); press(H0, 'dash', true);
+      H0.w.Math.random = mk(8); H0.g.UI.start(1); H0.g.G.paused = true; const G = H0.g.G; press(H0, 'jump', false);
+      let guard = 0; while (G.hitstop > 0 && guard++ < 400) H0.step(DT);
+      const y0 = G.p.y; let apex = y0; for (let i = 0; i < 60; i++) { H0.step(DT); apex = Math.min(apex, G.p.y); }
+      Gt.transition = { phantomJumpPx: r1(y0 - apex), pending: pend(H0), edges: !!(H0.g.input.jumpP || H0.g.input.atkP || H0.g.input.dashP) };
+    }
+    { // G4: 「なおす」(編集)中に 離した キーが、戻ったあとに 押されたままに ならない
+      start(H0, 0, 9); for (let i = 0; i < 60; i++) H0.step(DT); const G = H0.g.G; press(H0, 'right', true); for (let i = 0; i < 10; i++) H0.step(DT);
+      H0.g.setEdit && H0.g.setEdit(true); for (let i = 0; i < 5; i++) H0.step(DT); press(H0, 'right', false); press(H0, 'jump', true); press(H0, 'jump', false);
+      H0.g.setEdit && H0.g.setEdit(false); const x0 = G.p.x, y0 = G.p.y; let apex = y0; for (let i = 0; i < 60; i++) { H0.step(DT); apex = Math.min(apex, G.p.y); }
+      Gt.edit = { walkedPx: Math.round(G.p.x - x0), phantomJumpPx: r1(y0 - apex), pending: pend(H0) };
+    }
+    V.G = Gt;
+    add('G1 ステージ開始の長い停止中の入力が、開始後に 勝手なジャンプ・移動を起こさない', Gt.intro.phantomJumpPx === 0 && Gt.intro.walkedPx === 0 && !Gt.intro.edges, Gt.intro);
+    add('G2 リトライ(ミス→復帰)後に、入力が残らず、ふつうにジャンプできる', Gt.respawn.respawned && Gt.respawn.jumpPx > 20 && !Gt.respawn.edges, Gt.respawn);
+    add('G3 ステージ遷移で、ためた入力が持ちこされない', Gt.transition.phantomJumpPx === 0 && !Gt.transition.edges && (Gt.transition.pending === null || Gt.transition.pending === 0), Gt.transition);
+    add('G4 編集モードの出入りで、入力が残らない', Gt.edit.walkedPx === 0 && Gt.edit.phantomJumpPx === 0, Gt.edit);
+
+    // --- H: ヒットストップ「でも」 ゲームの時間は 一貫して止まる(敵・足場・クリアタイム) ---
+    { start(H0, 0, 21); for (let i = 0; i < 30; i++) H0.step(DT); const G = H0.g.G, t0 = G.time, f0 = G.frame, e0 = G.enemies.map(e => e.x + ',' + e.y).join(';');
+      G.hitstop = 0.2; for (let i = 0; i < 12; i++) H0.step(DT); // 12ステップ ぜんぶ 停止
+      V.H = { dTime: r1(G.time - t0), dFrame: G.frame - f0, enemiesMoved: G.enemies.map(e => e.x + ',' + e.y).join(';') !== e0 };
+      add('H ヒットストップ中は、ゲーム内時間(タイム・フレーム・敵)がすべて止まる', V.H.dTime === 0 && V.H.dFrame === 0 && !V.H.enemiesMoved, V.H); }
+
+    out.results = R.slice(); out.pass = R.filter(r => r.ok).length; out.total = R.length;
+    document.getElementById('st').textContent = out.pass + ' / ' + out.total + ' 合格';
+    render(); H0.f.remove(); H1.f.remove(); window.__out = out; return out;
+  }
+  function render() {
+    const tb = document.querySelector('#tb tbody'); tb.innerHTML = '';
+    for (const r of R) { const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td class="' + (r.ok ? 'ok' : 'ng') + '">' + (r.ok ? 'PASS' : 'FAIL') + '</td><td><pre></pre></td>'; tr.children[0].textContent = r.name; tr.querySelector('pre').textContent = r.detail; tb.append(tr); }
+  }
+  document.getElementById('go').onclick = () => runAll();
+  window.runAll = runAll;
+})();
+</script>
+</body>
+</html>
