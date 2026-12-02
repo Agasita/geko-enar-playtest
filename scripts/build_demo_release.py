@@ -21,7 +21,7 @@ def main():
     out = os.path.join(ROOT, 'dist', 'demo-release')
     shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
     # 1) ほんたいの ファイル(げんてい の ステージは levels.js を つくりなおす)
-    for f in ['sprites.js', 'base_tile.js', 'gfx_snes.js', 'gfx_excel.js', 'music_data.js', 'music.js', 'game.js', 'style.css']:
+    for f in ['sprites.js', 'base_tile.js', 'gfx_snes.js', 'gfx_excel.js', 'music_data.js', 'music.js', 'input.js', 'game.js', 'style.css']:
         shutil.copy(os.path.join(ROOT, 'v2', f), os.path.join(out, f))
     # 遠景の絵(ステージの ワールドぶんだけ)
     os.makedirs(os.path.join(out, 'assets', 'bg'))

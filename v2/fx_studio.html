@@ -91,7 +91,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   const KEY = 'fx_studio_data';
   const DEFAULT = JSON.parse(JSON.stringify(window.FX_DATA));
   let data = JSON.parse(JSON.stringify(DEFAULT)), cur = Object.keys(data.presets)[0];
-  let blockHide = 0, hitstop = 0, shake = 0, flash = 0, ts = 1, loopT = 0;
+  let blockHide = 0, hitstop = 0, ts = 1, loopT = 0;
 
   // ---- 部品の スキーマ: 種類ごとに スライダーを つくる ----
   const SCHEMA = {
@@ -108,7 +108,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   // ---- 音(ゲームと おなじ つくり) ----
   let ac = null; const audio = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = false; } } if (ac && ac.state === 'suspended') ac.resume(); return ac; };
   FX.bind({
-    shake(v) { shake = Math.max(shake, v); }, flash(v) { flash = Math.max(flash, v); }, hitstop(s) { hitstop = Math.max(hitstop, s); },
+    hitstop(s) { hitstop = Math.max(hitstop, s); },
     tone(f0, f1, d, w, v, pv) { const a = audio(); if (!a) return; const j = 1 + (Math.random() - .5) * 2 * pv, o = a.createOscillator(), g = a.createGain(), t = a.currentTime; o.type = w || 'square'; o.frequency.setValueAtTime(f0 * j, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1 * j), t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + .02); },
     noise(d, v) { const a = audio(); if (!a) return; const b = a.createBuffer(1, Math.max(1, a.sampleRate * d), a.sampleRate), x = b.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length); const s = a.createBufferSource(), g = a.createGain(); g.gain.value = v; s.buffer = b; s.connect(g); g.connect(a.destination); s.start(); },
   });
@@ -125,11 +125,12 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
     requestAnimationFrame(loop);
     const raw = Math.min(.1, (now - last) / 1000); last = now; fpsN++; fpsT += raw; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
     let dt = raw * ts;
-    if (hitstop > 0) { hitstop -= raw; dt = 0; } else { FX.update(dt); if (blockHide > 0) blockHide -= dt; if (shake > 0) shake = Math.max(0, shake - 30 * dt); if (flash > 0) flash -= dt; }
+    const frozen = hitstop > 0; if (frozen) hitstop -= raw;      // ヒットストップ = ゲーム時間だけが 止まる(ここでは ブロックの 消えるタイマー)
+    FX.update(dt, frozen); if (!frozen && blockHide > 0) blockHide -= dt;
     if ($('#loop').checked) { loopT += raw; if (loopT > 1.6) fire(); }
-    ctx.save(); const z = FX.zoom; ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2 + (shake ? (Math.random() - .5) * shake : 0), -H / 2);
+    ctx.save(); const z = FX.zoom; ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2 + (FX.shake ? (Math.random() - .5) * FX.shake : 0), -H / 2);
     scene(); FX.draw(ctx, 0, 0); ctx.restore();
-    if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, flash * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
+    if (FX.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, FX.flash * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
     $('#stats').textContent = 'FPS ' + fps + '　粒子 ' + FX.stats.particles + '　波紋 ' + FX.stats.ripples + '　再生中 ' + FX.stats.timelines + '　Tween ' + FX.stats.tweens;
   }
 

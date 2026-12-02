@@ -23,6 +23,7 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
   'use strict';
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const R = [];                                   // 結果
+  let residue = 0, runs = 0;                      // ジャンプ実験で、入力の予約・フラグが 残った 回数
   const add = (name, ok, detail) => { R.push({ name, ok, detail: detail === undefined ? '' : (typeof detail === 'string' ? detail : JSON.stringify(detail)) }); };
   const mk = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
   const r1 = (v) => Math.round(v * 10) / 10;
@@ -35,7 +36,7 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
     for (let i = 0; i < 50 && !(f.contentWindow.__geko); i++) await sleep(100);
     const w = f.contentWindow, g = w.__geko;
     w.AudioContext = w.webkitAudioContext = undefined; // 音は ならさない
-    return { f, w, g, step: (dt) => (g.step ? g.step(dt) : g.update(dt)) };
+    return { f, w, g, step: (dt) => (g.stepOnce ? g.stepOnce(dt) : g.update(dt)) };
   }
   function start(H, idx, seed, intro) { // ステージを はじめる(ロジックの乱数は ここで そろえる)
     H.w.Math.random = mk(seed || 777); H.g.UI.start(idx); H.g.G.paused = true; if (!intro) H.g.G.hitstop = 0;
@@ -59,8 +60,9 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       if (was && !G.p.ground && G.p.vy < -100) jumps++; was = G.p.ground;
       const p = pend(H); if (p !== null) maxPend = Math.max(maxPend, p);
     }
-    const out = { h: r1(y0 - apex), jumps, dx: Math.round(G.p.x - x0), edges: !!(H.g.input.jumpP || H.g.input.atkP || H.g.input.dashP) };
+    const out = { h: r1(y0 - apex), jumps, dx: Math.round(G.p.x - x0), vxEnd: Math.round(G.p.vx), edges: !!(H.g.input.jumpP || H.g.input.atkP || H.g.input.dashP) };
     if (H.w.GameInput) { out.pendingEnd = pend(H); }
+    runs++; if ((out.pendingEnd || 0) > 0 || out.edges) residue++;
     for (const k of ['left', 'right', 'jump']) press(H, k, false); // 後始末(押しっぱなしを残さない)
     return out;
   }
@@ -124,18 +126,18 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
     const Cev = [{ c: 20, n: 'left', d: true }, { c: 20, n: 'right', d: true }, { c: 21, n: 'jump', d: true }, { c: 23, n: 'jump', d: false }, { c: 24, n: 'jump', d: true }, { c: 26, n: 'jump', d: false }, { c: 27, n: 'jump', d: true }, { c: 28, n: 'left', d: false }, { c: 90, n: 'jump', d: false }, { c: 100, n: 'right', d: false }];
     const Cref = jumpCase(H0, { events: Cev }), Cgot = jumpCase(H0, { events: Cev, hsAt: 18, hsSec: 0.25 });
     V.C = { ref: Cref, got: Cgot };
-    add('C 連打・同時入力(左右+ジャンプ連打)がヒットストップ中に入っても、結果が一致(高さ・横移動・ジャンプ回数)', Cref.h === Cgot.h && Cref.dx === Cgot.dx && Cref.jumps === Cgot.jumps, V.C);
+    add('C 連打・同時入力(左右+ジャンプ連打)がヒットストップ中に入っても、ジャンプの高さ・回数が一致し、キーを離したあとは ちゃんと止まる(横移動距離は、止まっている分だけ 当然 ちがう)', Cref.h === Cgot.h && Cref.jumps === Cgot.jumps && Cgot.vxEnd === 0 && Cref.vxEnd === 0 && !Cgot.edges, V.C);
     const Dev = tap(20, 3);
     const D1 = jumpCase(H0, { events: Dev, hsAt: 18, hsSec: 0.1 });
     add('D 入力バッファ: ヒットストップ後に 入力・フラグが 残らない(ジャンプは1回だけ)', D1.jumps === 1 && !D1.edges && (D1.pendingEnd === null || D1.pendingEnd === 0), D1);
 
     // --- E: 演出ON/OFF でロジックが一致(全ステージ)。ゲーム内フレームごとに、状態を比較 ---
-    const n = Math.min(40, H0.g.LEVELS.length); V.levels = n; const E = {}; let eOk = true, eDiff = [];
+    const n = Math.min(40, H0.g.LEVELS.length); V.levels = n; const E = {}, Eidle = {}; let eOk = true, eDiff = [];
     for (let i = 0; i < n; i++) {
       start(H0, i, 99 + i); const a = scripted(H0, 300);
       start(H1, i, 99 + i); const b = scripted(H1, 300);
       const ha = djb(a.seq.join('\n')), hb = djb(b.seq.join('\n'));
-      E[H0.g.LEVELS[i].id] = ha; if (ha !== hb) { eOk = false; eDiff.push(H0.g.LEVELS[i].id); }
+      E[H0.g.LEVELS[i].id] = ha; Eidle[H0.g.LEVELS[i].id] = a.calls - a.seq.length; if (ha !== hb) { eOk = false; eDiff.push(H0.g.LEVELS[i].id); }
     }
     V.E = E;
     add('E 演出ON/OFFでゲームロジックが一致(' + n + 'ステージ×300ゲーム内フレーム、毎フレームの状態を比較)', eOk, eOk ? { levels: n } : { differ: eDiff });
@@ -177,14 +179,14 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
     { // G4: 「なおす」(編集)中に 離した キーが、戻ったあとに 押されたままに ならない
       start(H0, 0, 9); for (let i = 0; i < 60; i++) H0.step(DT); const G = H0.g.G; press(H0, 'right', true); for (let i = 0; i < 10; i++) H0.step(DT);
       H0.g.setEdit && H0.g.setEdit(true); for (let i = 0; i < 5; i++) H0.step(DT); press(H0, 'right', false); press(H0, 'jump', true); press(H0, 'jump', false);
-      H0.g.setEdit && H0.g.setEdit(false); const x0 = G.p.x, y0 = G.p.y; let apex = y0; for (let i = 0; i < 60; i++) { H0.step(DT); apex = Math.min(apex, G.p.y); }
-      Gt.edit = { walkedPx: Math.round(G.p.x - x0), phantomJumpPx: r1(y0 - apex), pending: pend(H0) };
+      H0.g.setEdit && H0.g.setEdit(false); let jumped = false; for (let i = 0; i < 60; i++) { H0.step(DT); if (G.p.vy < -100) jumped = true; }
+      Gt.edit = { jumpedByLeftoverInput: jumped, rightStillHeld: !!H0.g.input.right, edges: !!(H0.g.input.jumpP || H0.g.input.atkP || H0.g.input.dashP), pending: pend(H0) };
     }
     V.G = Gt;
     add('G1 ステージ開始の長い停止中の入力が、開始後に 勝手なジャンプ・移動を起こさない', Gt.intro.phantomJumpPx === 0 && Gt.intro.walkedPx === 0 && !Gt.intro.edges, Gt.intro);
     add('G2 リトライ(ミス→復帰)後に、入力が残らず、ふつうにジャンプできる', Gt.respawn.respawned && Gt.respawn.jumpPx > 20 && !Gt.respawn.edges, Gt.respawn);
     add('G3 ステージ遷移で、ためた入力が持ちこされない', Gt.transition.phantomJumpPx === 0 && !Gt.transition.edges && (Gt.transition.pending === null || Gt.transition.pending === 0), Gt.transition);
-    add('G4 編集モードの出入りで、入力が残らない', Gt.edit.walkedPx === 0 && Gt.edit.phantomJumpPx === 0, Gt.edit);
+    add('G4 編集モードの出入りで、入力が残らない', !Gt.edit.jumpedByLeftoverInput && !Gt.edit.rightStillHeld && !Gt.edit.edges, Gt.edit);
 
     // --- H: ヒットストップ「でも」 ゲームの時間は 一貫して止まる(敵・足場・クリアタイム) ---
     { start(H0, 0, 21); for (let i = 0; i < 30; i++) H0.step(DT); const G = H0.g.G, t0 = G.time, f0 = G.frame, e0 = G.enemies.map(e => e.x + ',' + e.y).join(';');
@@ -192,6 +194,38 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       V.H = { dTime: r1(G.time - t0), dFrame: G.frame - f0, enemiesMoved: G.enemies.map(e => e.x + ',' + e.y).join(';') !== e0 };
       add('H ヒットストップ中は、ゲーム内時間(タイム・フレーム・敵)がすべて止まる', V.H.dTime === 0 && V.H.dFrame === 0 && !V.H.enemiesMoved, V.H); }
 
+    // --- 変更前(基準値)との比較: 通常時の操作感・ロジックが 意図せず 変わっていないこと ---
+    let base = null; try { base = await (await fetch('baseline_before_phase0.json?' + Date.now())).json(); } catch (e) { /* なければ とばす */ }
+    if (base) {
+      const aOk = Object.keys(base.A).every(k => A[k] && A[k].h === base.A[k].h && A[k].jumps === base.A[k].jumps && A[k].dx === base.A[k].dx);
+      add('A2 通常時のジャンプが、変更前の基準値と完全に一致(12パターン)', aOk, aOk ? 'identical' : { base: base.A, now: A });
+      // E2: 旧挙動モード(direct)なら、変更前と 完全に一致 = ほかの 変更(時間・乱数・演出の分離)は ロジックを 変えていない
+      H0.w.GameInput.mode = 'direct'; const Ed = {}; for (let i = 0; i < n; i++) { start(H0, i, 99 + i); Ed[H0.g.LEVELS[i].id] = djb(scripted(H0, 300).seq.join(String.fromCharCode(10))); } H0.w.GameInput.mode = 'queue';
+      const badD = Object.keys(base.E).filter(k => base.E[k] !== Ed[k]);
+      add('E2 旧挙動モード(入力を そのまま反映)では、40ステージ×300フレームの状態が、変更前の基準値と完全に一致(=入力以外の変更は、ロジックを変えていない)', badD.length === 0 && Object.keys(Ed).length === Object.keys(base.E).length, badD.length ? { differ: badD } : 'identical');
+      // E3: 通常モード: 基準と ちがうのは、ヒットストップ(停止)を 含む ステージだけ(意図した変更)。停止の ないステージは 完全一致
+      const bad = Object.keys(base.E).filter(k => base.E[k] !== E[k]); const unexplained = bad.filter(k => !(Eidle[k] > 0));
+      add('E3 入力キュー有効: 基準と ちがうのは ヒットストップを含むステージだけ(意図した変更)。ヒットストップの ないステージは 完全一致', unexplained.length === 0, { differ: bad.map(k => k + '(停止' + Eidle[k] + 'ステップ)'), identical: n - bad.length, unexplained });
+      add('F3 ブロック破壊の結果が、変更前の基準値と一致(ハッシュ・壊れるフレーム)', f0.h === base.F.h && f0.at === base.F.at, { now: f0, base: base.F });
+      add('G5 リスタート後のジャンプが、変更前と一致', Gt.respawn.jumpPx === base.G.respawn.jumpPx, { now: Gt.respawn.jumpPx, base: base.G.respawn.jumpPx });
+    }
+    // --- 乱数: 演出は、ゲームロジックの乱数(Math.random)を 消費しない ---
+    { const cnt = (H) => { let n = 0; const orig = H.w.Math.random; H.w.Math.random = () => { n++; return orig(); }; return () => { H.w.Math.random = orig; return n; }; };
+      start(H1, 2, 31); const done = cnt(H1); scripted(H1, 200); const nOn = done(); // 演出ON(粒・音・ゆれ)でも
+      start(H0, 2, 31); const done0 = cnt(H0); scripted(H0, 200); const nOff = done0();
+      add('R 演出(ON/OFF)は、ゲームロジックの乱数 Math.random を 1回も 消費しない', nOn === 0 && nOff === 0, { on: nOn, off: nOff }); }
+    // --- 時間: ヒットストップ(ゲーム時間)と 演出時間の分離 ---
+    { const FX = H1.w.FX, G = H1.g.G; start(H1, 0, 41); FX.reset(); FX.config.allowHitstop = true;
+      FX.play({ steps: [{ type: 'particles', count: 5, speed: [0, 0], gravity: 0, life: [.2, .2], freeze: false }, { type: 'particles', count: 5, speed: [0, 0], gravity: 0, life: [.2, .2], freeze: true }, { type: 'shake', amp: 6 }] }, { x: 50, y: 50 });
+      G.hitstop = .5; const sh0 = FX.shake; for (let i = 0; i < 15; i++) H1.step(DT);
+      const during = FX.stats.particles, sh1 = FX.shake; for (let i = 0; i < 40; i++) H1.step(DT); const after = FX.stats.particles;
+      add('T1 演出時間はヒットストップで止まらない: freeze:false の粒は期限で消え、freeze:true の粒だけ止まる。ゆれも演出時間で減る', during === 5 && after === 0 && sh1 < sh0, { particlesDuringStop: during, afterStop: after, shake: [sh0, sh1] });
+      FX.reset(); G.hitstop = 0; FX.config.allowHitstop = false; FX.play({ steps: [{ type: 'hitstop', sec: .3 }] }, { x: 1, y: 1 }); const blocked = G.hitstop === 0;
+      FX.config.allowHitstop = true; FX.play({ steps: [{ type: 'hitstop', sec: .3 }] }, { x: 1, y: 1 }); const allowed = G.hitstop > 0; G.hitstop = 0;
+      add('T2 ゲーム時間を止める演出(hitstop)は FX.config.allowHitstop で個別に無効化でき、ほかの演出は 影響を受けない', blocked && allowed, { blocked, allowed }); }
+    add('D2 入力バッファの残留・重複実行: 全' + runs + '回のジャンプ実験の終了時に、予約も「きっかけ」フラグも 残らない', residue === 0 && runs > 30, { runs, residue });
+    { const src = await (await fetch('../game.js?' + Date.now())).text(); const bad = src.split(String.fromCharCode(10)).filter(l => /input\.(left|right|down|up|jumpHeld|jumpP|atkP|dashP)\s*=[^=]/.test(l) && !/^\s*(\/\/|const input)/.test(l));
+      add('K2 キーボード・タッチ・ボタンのすべての入力経路が GameInput を通る(game.js に input.* への直接の書き込みが無い)', bad.length === 0, bad.length ? bad.slice(0, 5) : 'none'); }
     out.results = R.slice(); out.pass = R.filter(r => r.ok).length; out.total = R.length;
     document.getElementById('st').textContent = out.pass + ' / ' + out.total + ' 合格';
     render(); H0.f.remove(); H1.f.remove(); window.__out = out; return out;
