@@ -124,26 +124,33 @@
     return ac;
   }
   // BGM・ジングル(music.js)。どこかをさわった/キーを押した さいしょの瞬間に、音を ゆるしてもらう（スマホ対策）
-  const BGM = window.BGM || { attach() {}, want() {}, jingle() {}, duck() {} };
+  const BGM = window.BGM || { attach() {}, want() {}, jingle() {}, duck() {}, intensity() {}, sfxIn() { return null; } };
   BGM.attach(() => ac || null, () => muted);
   ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, () => audio(), { passive: true }));
-  function tone(f0, f1, dur, type, vol) {
+  // 効果音の出口: BGMと おなじ リバーブ(music.js)に すこし かける。ピッチも 毎回 ちょっと ゆらして、同じ音の くりかえしを ぬけさせる
+  const jit = (f) => f * (1 + (Math.random() - .5) * .06);
+  const out = (a) => BGM.sfxIn(a) || a.destination;
+  function tone(f0, f1, dur, type, vol, nj) {
     const a = audio(); if (!a || muted) return;
+    if (!nj) { f0 = jit(f0); f1 = jit(f1); }
     const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
     o.type = type || 'square'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
     g.gain.setValueAtTime(vol || .06, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .02);
+    o.connect(g); g.connect(out(a)); o.start(t); o.stop(t + dur + .02);
   }
   function noise(dur, vol) {
     const a = audio(); if (!a || muted) return;
     const b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-    const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol || .05; s.buffer = b; s.connect(g); g.connect(a.destination); s.start();
+    const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol || .05; s.buffer = b; s.connect(g); g.connect(out(a)); s.start();
   }
+  let gemCombo = 0, gemLast = 0;
   const SFX = {
     jump() { tone(280, 520, .12, 'square', .04); }, land() { tone(120, 70, .06, 'triangle', .05); },
     swing() { noise(.08, .04); }, melt() { noise(.35, .05); tone(900, 300, .3, 'triangle', .03); }, hit() { tone(200, 60, .12, 'sawtooth', .06); noise(.06, .05); },
-    gem() { tone(660, 990, .1, 'square', .05); setTimeout(() => tone(990, 1320, .12, 'square', .05), 70); },
+    gem() { // つづけて とるほど 音が たかくなる(1.6びょうのうちに)
+      const now = performance.now(); gemCombo = now - gemLast < 1600 ? Math.min(gemCombo + 1, 7) : 0; gemLast = now; const m = Math.pow(2, [0, 2, 4, 5, 7, 9, 11, 12][gemCombo] / 12);
+      tone(660 * m, 990 * m, .1, 'square', .05, 1); setTimeout(() => tone(990 * m, 1320 * m, .14, 'square', .05, 1), 70); setTimeout(() => tone(1980 * m, 1980 * m, .18, 'sine', .025, 1), 130); },
     spark() { tone(880, 1200, .07, 'triangle', .04); },
     editOn() { tone(500, 200, .18, 'sine', .06); }, editOff() { tone(200, 500, .18, 'sine', .06); },
     place() { tone(440, 660, .06, 'square', .04); }, bad() { tone(140, 100, .1, 'square', .04); },
@@ -441,6 +448,12 @@
     // 落した
     if (p.y > G.level.h * T + 40) { killPlayer('fall'); G.hitstop = 0; G.flash = 0; G.shake = 0; }
     p.anim += dt * (Math.abs(p.vx) > 20 ? 1 : 0.4); if (p.squash) p.squash *= .85; if (Math.abs(p.squash) < .01) p.squash = 0;
+    // 手ごたえ: はしるときの小さなほこり、ふわりのときのきらめき
+    p.fxT = (p.fxT || 0) - dt;
+    if (p.fxT <= 0 && !p.dead) {
+      if (p.ground && Math.abs(p.vx) > 70) { p.fxT = .14; G.parts.push({ x: p.x + 5 - p.face * 4, y: p.y + 14, vx: -p.face * (8 + Math.random() * 10), vy: -4 - Math.random() * 6, g: 20, s: 1 + (Math.random() < .3 ? 1 : 0), life: .22 + Math.random() * .12, col: Math.random() < .5 ? '#fff' : '#E4ECF8' }); }
+      else if (p.hovering) { p.fxT = .06; G.parts.push({ x: p.x + 5 + (Math.random() - .5) * 6, y: p.y + 14, vx: (Math.random() - .5) * 8, vy: 10 + Math.random() * 14, g: 0, s: 1, life: .3 + Math.random() * .2, col: Math.random() < .5 ? '#FFF6C8' : '#fff' }); }
+    }
   }
   function moveX(e, dx) {
     if (!dx) return;
@@ -716,6 +729,8 @@
   const RANK_ORD = { S: 0, A: 1, B: 2, C: 3 };
   function winLevel() {
     G.cleared = true; G.clearT = 0; G.confT = 0; spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36);
+    spawnRing(G.flag.x + G.flag.w / 2, G.flag.y + 6, 16, 80, '#F5C842'); G.hitstop = Math.max(G.hitstop, .08); G.flash = Math.max(G.flash, .18); // ゴールの ぱっと はなやぐ 演出
+    setTimeout(() => { if (G.cleared && G.flag) { spawnConfetti(G.flag.x + G.flag.w / 2 - 20, G.flag.y + 8, 18); spawnConfetti(G.flag.x + G.flag.w / 2 + 20, G.flag.y + 8, 18); } }, 350);
     if (EDITOR_TEST) { SFX.win(); UI.toast('クリア！ ステージ作成に戻ります', 1500); setTimeout(() => { if (G.cleared) backToEditor(); }, 1300); return; }
     // もくひょう(バッジ)。それぞれ別に記録する: ①クリア ②Σ(ほうせき)を全部 ③ノーミス(ダメージをうけない) ④ムダなし(コストが もくひょう いか)
     const lv = G.level; const hadAll = lv.gems.length > 0 && gemsOf(lv, save.levels[lv.id]) >= lv.gems.length; // はじめて ぜんぶ あつめたか
@@ -1501,7 +1516,10 @@
     let name = 'idle';
     if (p.stun > 0) name = 'hurt'; else if (p.hovering) name = fr(22); else if (!p.ground) name = p.vy < -40 ? fr(18) : fr(12); else if (Math.abs(p.vx) > 25) name = fr(13);
     const bob = p.ground && Math.abs(p.vx) <= 25 ? Math.round(Math.sin(G.t * 4) * 1) : 0;
-    ctx.drawImage(enerImg(name, p.face < 0), Math.round(p.x - 3 - cx), Math.round(p.y - 1 - cy) + bob);
+    const im = enerImg(name, p.face < 0), iw = IW(im), ih = IH(im), sq = p.dead ? 0 : (p.squash || 0);
+    const sw = Math.round(iw * (1 + sq * .45)), sh = Math.round(ih * (1 - sq * .45)); // つぶれる(着地)・のびる(ジャンプ)。足もとをそろえて 描く
+    const ex = Math.round(p.x - 3 - cx) - ((sw - iw) >> 1), ey = Math.round(p.y - 1 - cy) + bob + (ih - sh);
+    if (sw === iw && sh === ih) ctx.drawImage(im, ex, ey); else ctx.drawImage(im, ex, ey, sw, sh);
     if (p.hovering) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(Math.round(p.x + 2 - cx), Math.round(p.y + p.h + 2 - cy), 6, 1); ctx.fillRect(Math.round(p.x + 4 - cx), Math.round(p.y + p.h + 4 - cy), 2, 1); }
   }
   // 改ページプレビュー: 見える所は あおい枠。そのほかは グレーのセル。ゴール・かけらは うっすら ひかり、近い てきは ふちに ちかちか
@@ -2422,6 +2440,10 @@
     else if (G.mode === 'result') { name = 'select'; delay = 2.4; } // クリアのジングルが おわってから
     else if (G.mode === 'play' && G.level && !G.cleared) name = (G.p && G.p.dead) ? null : bgmFor(G.level); // ミスのあいだは BGMを 止める
     BGM.want(name, delay);
+    // うごいている・ゴールが ちかい ときは ドラムが にぎやかに、じっと かんがえている ときは しずかに
+    const pl = G.mode === 'play' && G.p && !G.cleared ? G.p : null, nowMs = performance.now();
+    if (pl && (Math.abs(pl.vx) > 25 || !pl.ground || (G.flag && Math.abs(pl.x - G.flag.x) < 5 * T))) syncBGM.moved = nowMs;
+    BGM.intensity(!pl || (G.edit && G.edit.on) ? (pl ? 0 : 1) : (nowMs - (syncBGM.moved || 0) < 2500 ? 1 : 0));
     BGM.duck(G.mode === 'play' && ((G.edit && G.edit.on) || (G.p && G.p.dead > 0)));
   }
 

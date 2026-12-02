@@ -87,16 +87,20 @@
     tr.voices.forEach((v) => { const n = v[2]; for (let i = 0; i < n.length; i += 3) tr._ev[n[i]].push([v[0], v[1], n[i + 1], n[i + 2]]); });
     return tr;
   }
-  function playStep(ctx, out, tr, step, t) { const ev = tr._ev[step]; for (let i = 0; i < ev.length; i++) voice(ctx, out, ev[i][0], t, ev[i][2] * tr.s16, ev[i][3], ev[i][1]); }
+  const DRUMS = { kick: 1, snare: 1, hat: 1 };
+  // ドラム系は 専用のバス(bus.drum)へ。ゲーム側の「いま いそがしいか」で 音量を かえられる(BGM.intensity)
+  function playStep(ctx, bus, tr, step, t) { const ev = tr._ev[step]; for (let i = 0; i < ev.length; i++) voice(ctx, (DRUMS[ev[i][0]] && bus.drum) || bus.inp, ev[i][0], t, ev[i][2] * tr.s16, ev[i][3], ev[i][1]); }
   // 曲ごとのバス（エコー付き）
   function makeBus(ctx, dest, tr) {
-    const inp = ctx.createGain(), out = ctx.createGain(); inp.connect(out); out.connect(dest);
+    const inp = ctx.createGain(), out = ctx.createGain(), drum = ctx.createGain(); inp.connect(out); drum.connect(out); out.connect(dest); drum.gain.value = intensityGain();
     if (tr.echo) {
       const d = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(); d.delayTime.value = 0.34; fb.gain.value = 0.35; wet.gain.value = 0.3;
       inp.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(out);
     }
-    return { inp, out };
+    return { inp, out, drum };
   }
+  let inten = 1;
+  const intensityGain = () => 0.3 + 0.7 * inten;
 
   // ---- 再生の管理 ----
   let getCtx = () => null, isMuted = () => false;
@@ -106,7 +110,19 @@
     const master = ctx.createGain(), lp = ctx.createBiquadFilter(), jbus = ctx.createGain();
     lp.type = 'lowpass'; lp.frequency.value = 18000; master.gain.value = MASTER; jbus.gain.value = MASTER;
     master.connect(lp); lp.connect(ctx.destination); jbus.connect(ctx.destination);
-    chain = { ctx, master, lp, jbus }; applyDuck(); return chain;
+    // 空間の ひろがり(リバーブ): BGM・ジングル・効果音が すこしずつ おくる。ひとつの ConvolverNode を みんなで つかう
+    const conv = ctx.createConvolver(), rv = ctx.createGain(), sfx = ctx.createGain();
+    conv.buffer = impulse(ctx, 1.7); rv.gain.value = 0.9; conv.connect(rv); rv.connect(ctx.destination);
+    const sendM = ctx.createGain(), sendJ = ctx.createGain(); sendM.gain.value = 0.22; sendJ.gain.value = 0.25;
+    lp.connect(sendM); sendM.connect(conv); jbus.connect(sendJ); sendJ.connect(conv);
+    const sendS = ctx.createGain(); sendS.gain.value = 0.28; sfx.connect(ctx.destination); sfx.connect(sendS); sendS.connect(conv);
+    chain = { ctx, master, lp, jbus, sfx }; applyDuck(); return chain;
+  }
+  // リバーブの インパルス応答: 左右で ちがう ノイズを、だんだん 小さく・くらくして ならべる
+  function impulse(ctx, sec) {
+    const n = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let lpv = 0; for (let i = 0; i < n; i++) { const k = i / n, w = Math.random() * 2 - 1; lpv += (w - lpv) * (0.6 - 0.45 * k); d[i] = lpv * Math.pow(1 - k, 2.6) * (i < 400 ? i / 400 : 1); } }
+    return b;
   }
   function applyDuck() {
     if (!chain) return; const t = chain.ctx.currentTime, jg = performance.now() < jingleUntil;
@@ -137,7 +153,7 @@
     const s16 = cur.tr.s16, steps = cur.tr.steps;
     while (cur.t0 + cur.n * s16 < ctx.currentTime + 0.25) {
       const t = cur.t0 + cur.n * s16;
-      if (t >= ctx.currentTime - 0.05) playStep(ctx, cur.bus.inp, cur.tr, cur.n % steps, t);
+      if (t >= ctx.currentTime - 0.05) playStep(ctx, cur.bus, cur.tr, cur.n % steps, t);
       cur.n++;
     }
   }
@@ -148,11 +164,16 @@
     attach(ctxFn, mutedFn) { getCtx = ctxFn; isMuted = mutedFn; },
     want(name, delay) { wanted = name || null; if (delay !== undefined) wantedDelay = delay; },
     restart() { if (cur) { stopTrack(cur, 0.1); cur = null; } }, // いまの曲を 止めて、つぎの tick で 頭から ならしなおす
+    sfxIn(ctx) { try { return ensureChain(ctx).sfx; } catch (e) { return null; } }, // 効果音の出口(リバーブつき)
+    intensity(v) { // 0(しずか)〜1(いそがしい): ドラムの 大きさを かえる
+      v = Math.max(0, Math.min(1, v)); if (Math.abs(v - inten) < 0.01) return; inten = v;
+      if (cur && chain) cur.bus.drum.gain.setTargetAtTime(intensityGain(), chain.ctx.currentTime, 0.4);
+    },
     duck(on) { on = !!on; if (on !== duckOn) { duckOn = on; applyDuck(); } },
     jingle(name) {
       const ctx = getCtx(), tr = D.jingles[name]; if (!ctx || !tr || ctx.state !== 'running' || isMuted()) return;
       prep(tr); const c = ensureChain(ctx), t0 = ctx.currentTime + 0.02, bus = makeBus(ctx, c.jbus, tr); bus.out.gain.value = tr.gain || 1;
-      for (let s = 0; s < tr.steps; s++) playStep(ctx, bus.inp, tr, s, t0 + s * tr.s16);
+      for (let s = 0; s < tr.steps; s++) playStep(ctx, bus, tr, s, t0 + s * tr.s16);
       jingleUntil = performance.now() + (tr.steps * tr.s16 + 0.4) * 1000; applyDuck();
     },
     state() { return { wanted, playing: cur ? cur.name : null, ctx: (getCtx() || {}).state, duck: duckOn }; },
@@ -162,7 +183,7 @@
       const tr = prep(D.tracks[name] || D.jingles[name]), sr = sampleRate || 44100, len = tr.steps * tr.s16 + 2.5;
       const ctx = new OfflineAudioContext(2, Math.ceil(len * sr), sr), out = ctx.createGain(); out.gain.value = MASTER; out.connect(ctx.destination);
       const bus = makeBus(ctx, out, tr); bus.out.gain.value = tr.gain || 1;
-      for (let s = 0; s < tr.steps; s++) playStep(ctx, bus.inp, tr, s, 0.05 + s * tr.s16);
+      for (let s = 0; s < tr.steps; s++) playStep(ctx, bus, tr, s, 0.05 + s * tr.s16);
       return ctx.startRendering();
     },
   };
