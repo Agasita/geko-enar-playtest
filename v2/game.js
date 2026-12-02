@@ -741,7 +741,7 @@
   const rankOf = (goals, lv) => { const poss = parApplies(lv) ? 3 : 2, got = (goals[1] ? 1 : 0) + (goals[2] ? 1 : 0) + (parApplies(lv) && goals[3] ? 1 : 0); return ['S', 'A', 'B', 'C'][poss - got]; };
   const RANK_ORD = { S: 0, A: 1, B: 2, C: 3 };
   function winLevel() {
-    G.cleared = true; G.clearT = 0; G.confT = 0; spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36);
+    G.cleared = true; G.clearT = 0; G.confT = 0; if (FXON) FX.emit('stage.clear', { x: G.flag.x + G.flag.w / 2, y: G.flag.y + 6, color: '#F5C842' }); spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36);
     spawnRing(G.flag.x + G.flag.w / 2, G.flag.y + 6, 16, 80, '#F5C842'); G.hitstop = Math.max(G.hitstop, .08); G.flash = Math.max(G.flash, .18); // ゴールの ぱっと はなやぐ 演出
     setTimeout(() => { if (G.cleared && G.flag) { spawnConfetti(G.flag.x + G.flag.w / 2 - 20, G.flag.y + 8, 18); spawnConfetti(G.flag.x + G.flag.w / 2 + 20, G.flag.y + 8, 18); } }, 350);
     if (EDITOR_TEST) { SFX.win(); UI.toast('クリア！ ステージ作成に戻ります', 1500); setTimeout(() => { if (G.cleared) backToEditor(); }, 1300); return; }
@@ -1478,6 +1478,12 @@
     drawLiftRails(cx, cy);
     for (const s of G.switches) drawSwitch(s, cx, cy);
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { const t = G.front[ty][tx]; if (t) drawTile(t, tx * T - cx, ty * T - cy, tx, ty); }
+    if (FXON && G.cleared && G.flag && FX.config.enabled) { // 演出だけ: ゴールから、ブロックが ひとつずつ ひかる波(セルの連鎖発光)
+      const gx = Math.floor((G.flag.x + G.flag.w / 2) / T), gy = Math.floor((G.flag.y + G.flag.h / 2) / T), sp = 20, dur = .65, I = Math.min(1, FX.config.intensity);
+      ctx.fillStyle = '#FFE27A';
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { if (!G.front[ty][tx]) continue; const age = G.clearT - Math.hypot(tx - gx, ty - gy) / sp; if (age > 0 && age < dur) { const k = 1 - age / dur; ctx.globalAlpha = k * k * .6 * I; ctx.fillRect(tx * T - cx, ty * T - cy, T, T); } }
+      ctx.globalAlpha = 1;
+    }
     drawLifts(cx, cy); drawDoors(cx, cy);
     // かくしたぎょう・れつは、てんせんで示す
     ctx.fillStyle = 'rgba(255,255,255,.55)';
@@ -1695,6 +1701,7 @@
     drawWorld();
     if (G.fog) drawFog(); }
     if (EXCEL) GFXX.frame(ctx, G, G.level, W, H);
+    if (FXON && G.cleared && FX.config.enabled) { ctx.fillStyle = 'rgba(255,205,110,' + (Math.min(.13, G.clearT * .22) * Math.min(1, FX.config.intensity)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); } // 演出だけ: クリアで、画面が ほんのり あたたかい いろに
     const fl = Math.max(G.flash, FXON ? FX.flash : 0); if (fl > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, fl * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
     if (G.edit.on) { drawEditOverlay(); drawSplitMark(); UI.helpText(); }
     if (G.xpl && G.xpl.on) drawXplOverlay();

@@ -5,6 +5,7 @@ window.FX_DATA = {
   "events": {
     "block.break": "blockBreak",
     "block.merge": "blockMerge",
+    "stage.clear": "stageClear",
     "ener.landSoft": "enerLandSoft",
     "ener.land": "enerLand",
     "ener.landHard": "enerLandHard"
@@ -48,6 +49,20 @@ window.FX_DATA = {
         { "at": 0.03, "type": "ripple", "radius": 20, "dur": 0.26, "color": "@" },
         { "at": 0, "type": "tone", "f0": 110, "f1": 50, "dur": 0.1, "wave": "triangle", "vol": 0.07 },
         { "at": 0, "type": "noise", "dur": 0.05, "vol": 0.04 }
+      ]
+    },
+    "stageClear": {
+      "label": "ステージクリア",
+      "steps": [
+        { "at": 0,    "type": "ripple", "radius": 22, "dur": 0.4, "color": "#fff", "width": 1 },
+        { "at": 0.1,  "type": "ripple", "radius": 40, "dur": 0.55, "color": "@" },
+        { "at": 0.25, "type": "ripple", "radius": 60, "dur": 0.7, "color": "#FFF6C8" },
+        { "at": 0,    "type": "particles", "count": 24, "speed": [30, 110], "life": [0.7, 1.3], "size": [1, 2], "gravity": -30, "colors": ["@", "#fff", "#FFF6C8"], "radius": 6, "drag": 1.2 },
+        { "at": 0.2,  "type": "particles", "count": 14, "speed": [20, 70], "angle": [-170, -10], "life": [0.8, 1.4], "size": [1, 1], "gravity": -20, "colors": ["#FFF6C8", "#fff"], "radius": 30, "drag": 0.8 },
+        { "at": 0,    "type": "tone", "f0": 1046, "f1": 1046, "dur": 0.1, "wave": "triangle", "vol": 0.025 },
+        { "at": 0.1,  "type": "tone", "f0": 1318, "f1": 1318, "dur": 0.1, "wave": "triangle", "vol": 0.025 },
+        { "at": 0.2,  "type": "tone", "f0": 1568, "f1": 1568, "dur": 0.14, "wave": "triangle", "vol": 0.025 },
+        { "at": 0.32, "type": "tone", "f0": 2093, "f1": 2093, "dur": 0.3, "wave": "sine", "vol": 0.02 }
       ]
     },
     "blockMerge": {
