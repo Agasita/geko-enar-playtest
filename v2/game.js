@@ -160,6 +160,14 @@
     freeze() { tone(900, 300, .25, 'triangle', .06); }, stage() { BGM.jingle('stage'); },
   };
 
+  // ===== 演出モジュール(fx/fx_core.js)との つなぎ。?fx=1 のときだけ 有効(PoC)。ゲームの判定には さわらず、見た目・音だけを 出す =====
+  const FXON = !!window.FX && /[?&]fx=1/.test(location.search);
+  if (FXON) FX.bind({
+    shake(v) { G.shake = Math.max(G.shake, v); }, flash(v) { G.flash = Math.max(G.flash, v); }, hitstop(s) { G.hitstop = Math.max(G.hitstop, s); },
+    tone(f0, f1, d, w, v, pv) { const j = 1 + (Math.random() - .5) * 2 * pv; tone(f0 * j, f1 * j, d, w, v, true); }, noise(d, v) { noise(d, v); },
+  });
+  const fxEmit = (ev, x, y, color, legacy) => { if (FXON) FX.emit(ev, { x, y, color }); else legacy(); }; // FXが 有効なら プリセットで、無効なら これまでの 演出
+
   // ===== 保存 =====
   const DEMO = window.DEMO || null; // 体験版(demo/index.html): ステージを しぼり、ステージ作成・テストは なし
   const SAVE_KEY = DEMO ? 'geko-enar-v2-demo' : 'geko-enar-v2';
@@ -224,7 +232,7 @@
     G.checks = lv.checks.map(c => ({ x: c[0] * T, y: c[1] * T, on: false }));
     G.flag = { x: lv.flag[0] * T, y: lv.flag[1] * T - 16, w: 16, h: 32 };
     G.respawn = { x: lv.start[0] * T + 3, y: lv.start[1] * T + 2 };
-    G.bullets = []; G.parts = [];
+    G.bullets = []; G.parts = []; if (FXON) FX.reset();
     G.spent = 0; G.assisted = false; G.energy = lv.energy; G.gems = 0; G.deaths = 0; G.hits = 0; G.time = 0; G.hintShown = {};
     if (!practice && lv.tools.length && !lv.regen && save.fails && (save.fails[lv.id] || 0) >= 3 && !EDITOR_TEST) { G.maxE = G.energy = Math.ceil(lv.energy * 1.5); G.assisted = true; }
     if (G.xpl && G.xpl.on) setExplain(false);
@@ -494,9 +502,9 @@
     }
   }
   function breakLinka(e) { // リンカちゃんが こわれる: 一瞬 おどろいた 顔→ から(てんせん)→ さんしょうさきが ある かぎり すぐ さいせい
-    e.crkOn = false; if (G.lock[e.gy][e.gx] === LOCK_ID.LINKA) G.lock[e.gy][e.gx] = 0; e.surp = .45; e.cool = 1.7; e.empty = true; SFX.hit(); spawnParts(e.gx * T + 8, e.gy * T + 8, 8, '#B07A4F', 70); G.shake = Math.max(G.shake, 2);
+    e.crkOn = false; if (G.lock[e.gy][e.gx] === LOCK_ID.LINKA) G.lock[e.gy][e.gx] = 0; e.surp = .45; e.cool = 1.7; e.empty = true; fxEmit('block.break', e.gx * T + 8, e.gy * T + 8, '#B07A4F', () => { SFX.hit(); spawnParts(e.gx * T + 8, e.gy * T + 8, 8, '#B07A4F', 70); G.shake = Math.max(G.shake, 2); });
   }
-  function breakCrack(tx, ty) { G.front[ty][tx] = 0; G.col[ty][tx] = 0; SFX.hit(); spawnParts(tx * T + 8, ty * T + 8, 8, '#B07A4F', 70); G.shake = 3; }
+  function breakCrack(tx, ty) { G.front[ty][tx] = 0; G.col[ty][tx] = 0; fxEmit('block.break', tx * T + 8, ty * T + 8, '#B07A4F', () => { SFX.hit(); spawnParts(tx * T + 8, ty * T + 8, 8, '#B07A4F', 70); G.shake = 3; }); }
   function damageEnemy(e, n) {
     e.hp -= n; e.flash = .15; G.hitstop = .05; G.shake = 3; SFX.hit(); spawnParts(e.x + e.w / 2, e.y + e.h / 2, 7, '#fff', 60);
     if (e.hp <= 0) { e.dead = true; if (e.type === 'bucket') restorePaint(e); spawnParts(e.x + e.w / 2, e.y + e.h / 2, 14, '#F5C842', 90); if (G.regen) G.pick.push({ type: 'spark', x: e.x + 2, y: e.y + 2, w: 8, h: 8, got: false, drop: true }); }
@@ -1223,6 +1231,7 @@
     for (const q of G.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.g === undefined ? 200 : q.g) * dt; q.life -= dt; }
     if (G.cleared && G.confT < .6) { const before = Math.floor(G.confT / .2); G.confT += dt; if (Math.floor(G.confT / .2) !== before) spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 14); }
     G.parts = G.parts.filter(q => q.life > 0);
+    if (FXON) FX.update(dt);
     G.pick = G.pick.filter(k => !k.got);
     if (G.shake > 0) G.shake = Math.max(0, G.shake - 30 * dt);
     if (G.flash > 0) G.flash -= dt;
@@ -1500,6 +1509,7 @@
     // 主人公は丸めていないカメラ位置で描く(カメラと主人公を別々に丸めると、歩くたびに1pxずつ揺れてガクガクして見えるため)
     drawPlayer(G.cam.x + (G.sx || 0), G.cam.y);
     for (const q of G.parts) dotRect(q.x - cx, q.y - cy, q.s || 2, q.s || 2, q.col);
+    if (FXON) FX.draw(ctx, cx, cy);
     drawJudges(cx, cy); // はんていセルは、ブロックがあっても、しゅじんこうがいても、いちばん手前
     // 相棒エナー
     if (!ENER) { const p = G.p, bx = Math.round(p.x - cx - p.face * 14 + Math.sin(G.t * 3) * 1), by = Math.round(p.y - cy - 12 + Math.sin(G.t * 4) * 2); if (EXCEL) ctx.drawImage(GFXX.bird(p.face < 0), bx - 1, by - 1); else if (SOLID) ctx.drawImage(GFX.bird(p.face < 0), bx - 1, by - 1); else ctx.drawImage(sprite('bird', 0, p.face < 0), bx, by); }

@@ -1,0 +1,124 @@
+/* FX: ゲームの「演出」だけを受けもつ、独立モジュール(PoC)。
+   ・ゲームの判定・パズルの成立条件には いっさい さわらない。受けとるのは「イベント名 + 座標」だけ。
+   ・演出は JSON プリセット(steps の配列)。steps は at(秒)で 時間差再生。種類: particles / shake / flash / hitstop / ripple / zoom / tone / noise
+   ・ゲーム側とは bind() で つなぐ(shake・flash・hitstop・音)。つなぎかたを変えれば Effect Studio でも同じ処理が動く。
+   ・粒子は 固定サイズのプールで つかいまわす(GCを出さない・数に上限)。終わった演出・粒子は すぐ 回収する。 */
+(function () {
+  'use strict';
+  const MAX_P = 700;          // 粒子の上限(低スペック対策)
+  const MAX_R = 24;           // 同時に 出せる 波紋の上限
+  const E = {                 // イージング(Tween用)
+    linear: (t) => t, inQuad: (t) => t * t, outQuad: (t) => 1 - (1 - t) * (1 - t),
+    outCubic: (t) => 1 - Math.pow(1 - t, 3), inOutQuad: (t) => (t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+    outBack: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+  };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pair = (v, d) => (Array.isArray(v) ? v : [v === undefined ? d : v, v === undefined ? d : v]);
+
+  const FX = {
+    config: { enabled: true, intensity: 1 },   // 演出の ON/OFF と 強さ(0〜2)。粒子数・シェイク・フラッシュに かかる
+    presets: {}, events: {},
+    hooks: { shake() {}, flash() {}, hitstop() {}, tone() {}, noise() {} },
+    stats: { particles: 0, ripples: 0, timelines: 0, tweens: 0 },
+    zoom: 1,                                   // 画面ズーム(描画側が 読む)。1 = なし
+  };
+  let P = [], free = [];            // 粒子(生きている / つかいまわし)
+  let R = [];                       // 波紋
+  let TL = [];                      // 再生中の 演出(タイムライン)
+  let TW = [];                      // Tween
+
+  // ---- Tween: obj[key] を dur 秒で to へ。ほかの 演出の部品としても つかう ----
+  FX.tween = function (obj, to, dur, ease, done) {
+    const from = {}; for (const k in to) from[k] = obj[k];
+    TW.push({ obj, from, to, dur: Math.max(1e-3, dur), t: 0, ease: E[ease] || E.outQuad, done });
+  };
+  FX.ease = E;
+
+  FX.bind = function (h) { Object.assign(FX.hooks, h); };
+  FX.load = function (json) { // {presets:{名前:{steps:[]}}, events:{イベント名:プリセット名 | [名前,...]}}
+    const d = typeof json === 'string' ? JSON.parse(json) : json;
+    FX.presets = d.presets || {}; FX.events = d.events || {}; return FX;
+  };
+
+  // ---- 演出の発火 ----
+  FX.emit = function (event, at, opt) { // ゲームイベント → プリセット(複数も可)
+    let m = FX.events[event]; if (!m) return; if (!Array.isArray(m)) m = [m];
+    for (const n of m) FX.play(n, at, opt);
+  };
+  FX.play = function (name, at, opt) {
+    if (!FX.config.enabled || FX.config.intensity <= 0) return null;
+    const pr = typeof name === 'string' ? FX.presets[name] : name; if (!pr || !pr.steps) return null;
+    if (TL.length > 40) return null; // 演出の 積みすぎ(連打)を ふせぐ
+    const tl = { x: (at && at.x) || 0, y: (at && at.y) || 0, color: at && at.color, t: 0, steps: pr.steps.map(s => ({ s, done: false })), opt: opt || {} };
+    TL.push(tl); FX._run(tl, 0); return tl;
+  };
+  FX.reset = function () { // ステージの やりなおし・きりかえで、演出の 状態を ぜんぶ 初期化
+    for (const p of P) free.push(p); P = []; R = []; TL = []; TW = []; FX.zoom = 1;
+  };
+
+  // ---- 各 step の実行 ----
+  function emitParticles(tl, s) {
+    const I = FX.config.intensity, n = Math.round((s.count === undefined ? 8 : s.count) * I * (tl.opt.scale || 1));
+    const sp = pair(s.speed, 60), li = pair(s.life, .5), sz = pair(s.size, 2), an = pair(s.angle, 0), cols = s.colors && s.colors.length ? s.colors : [tl.color || '#fff'];
+    const sa = s.angle === undefined ? [0, 360] : an, rad = s.radius || 0;
+    for (let i = 0; i < n && P.length < MAX_P; i++) {
+      const a = rnd(sa[0], sa[1]) * Math.PI / 180, v = rnd(sp[0], sp[1]);
+      let c = cols[(Math.random() * cols.length) | 0]; if (c === '@') c = tl.color || '#fff'; // '@' = ゲームから 渡された いろ(ブロックの いろ)
+      const q = free.pop() || {};
+      q.x = tl.x + (rad ? rnd(-rad, rad) : 0); q.y = tl.y + (rad ? rnd(-rad, rad) : 0);
+      q.vx = Math.cos(a) * v; q.vy = Math.sin(a) * v; q.g = s.gravity === undefined ? 200 : s.gravity; q.drag = s.drag || 0;
+      q.life = q.max = rnd(li[0], li[1]); q.s = Math.max(1, Math.round(rnd(sz[0], sz[1]))); q.col = c; q.shrink = s.shrink !== false;
+      P.push(q);
+    }
+  }
+  FX._run = function (tl, dt) {
+    tl.t += dt; let live = 0;
+    for (const st of tl.steps) {
+      if (st.done) continue; const s = st.s;
+      if (tl.t + 1e-6 < (s.at || 0)) { live++; continue; }
+      st.done = true; const I = FX.config.intensity;
+      switch (s.type) {
+        case 'particles': emitParticles(tl, s); break;
+        case 'shake': FX.hooks.shake((s.amp === undefined ? 4 : s.amp) * I); break;
+        case 'flash': FX.hooks.flash((s.value === undefined ? .2 : s.value) * Math.min(1, I)); break;
+        case 'hitstop': FX.hooks.hitstop((s.sec === undefined ? .06 : s.sec) * Math.min(1, I)); break;
+        case 'ripple': if (R.length < MAX_R) R.push({ x: tl.x, y: tl.y, r0: s.from || 2, r1: (s.radius || 20) * (.6 + .4 * I), t: 0, dur: s.dur || .35, col: s.color === '@' || !s.color ? (tl.color || '#fff') : s.color, w: s.width || 1, ease: E[s.ease] || E.outCubic }); break;
+        case 'zoom': FX.zoom = 1; FX.tween(FX, { zoom: 1 + (s.amount || .05) * I }, (s.dur || .1) * .4, 'outQuad', () => FX.tween(FX, { zoom: 1 }, (s.dur || .1) * .6, 'inOutQuad')); break;
+        case 'tone': FX.hooks.tone(s.f0 || 440, s.f1 || s.f0 || 440, s.dur || .1, s.wave || 'square', s.vol === undefined ? .05 : s.vol, s.pitchVar === undefined ? .04 : s.pitchVar); break;
+        case 'noise': FX.hooks.noise(s.dur || .08, s.vol === undefined ? .04 : s.vol); break;
+      }
+    }
+    return live > 0;
+  };
+
+  // ---- 毎フレーム ----
+  FX.update = function (dt) {
+    if (TL.length) { const keep = []; for (const tl of TL) if (FX._run(tl, dt)) keep.push(tl); TL = keep; }
+    if (TW.length) { const keep = []; for (const w of TW) { w.t += dt; const k = Math.min(1, w.t / w.dur), e = w.ease(k); for (const key in w.to) w.obj[key] = w.from[key] + (w.to[key] - w.from[key]) * e; if (k >= 1) { if (w.done) w.done(); } else keep.push(w); } TW = keep; }
+    let n = 0;
+    for (let i = 0; i < P.length; i++) {
+      const q = P[i]; q.life -= dt;
+      if (q.life <= 0) { free.push(q); continue; }
+      if (q.drag) { const d = Math.max(0, 1 - q.drag * dt); q.vx *= d; q.vy *= d; }
+      q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; P[n++] = q;
+    }
+    P.length = n;
+    if (R.length) { const keep = []; for (const r of R) { r.t += dt; if (r.t < r.dur) keep.push(r); } R = keep; }
+    FX.stats.particles = P.length; FX.stats.ripples = R.length; FX.stats.timelines = TL.length; FX.stats.tweens = TW.length;
+  };
+
+  // ---- 描画: ゲームと おなじ座標(ワールドpx)。cx,cy = カメラ(整数)。ドットのまま fillRect だけ ----
+  FX.draw = function (ctx, cx, cy) {
+    for (let i = 0; i < P.length; i++) {
+      const q = P[i], s = q.shrink && q.life < q.max * .3 && q.s > 1 ? q.s - 1 : q.s;
+      ctx.fillStyle = q.col; ctx.fillRect(Math.round(q.x - cx), Math.round(q.y - cy), s, s);
+    }
+    for (const r of R) { // 波紋: 1ドットの 円(ドット絵に なじむよう 角を 丸めた 点の輪)
+      const k = r.ease(r.t / r.dur), rad = r.r0 + (r.r1 - r.r0) * k, n = Math.max(8, Math.round(rad * 2.2)), a = ctx.globalAlpha;
+      ctx.globalAlpha = a * (1 - r.t / r.dur); ctx.fillStyle = r.col;
+      for (let j = 0; j < n; j++) { const t = j / n * 6.2832; ctx.fillRect(Math.round(r.x - cx + Math.cos(t) * rad), Math.round(r.y - cy + Math.sin(t) * rad), r.w, r.w); }
+      ctx.globalAlpha = a;
+    }
+  };
+  window.FX = FX;
+})();
