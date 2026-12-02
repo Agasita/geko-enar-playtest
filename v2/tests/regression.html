@@ -163,6 +163,14 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
     const m0 = mrg(H0), m1 = mrg(H1); V.F2 = { off: m0, on: m1 };
     add('F2 ブロック「結合」(じしゃくが くっつく): 演出ON/OFFで毎フレームの状態が一致し、ONでは結合イベントが1回 出る', !m0.err && m0.h === m1.h && m1.ev === 1 && m0.ev === 0, V.F2);
 
+    // --- S: ステージクリアの複合演出(連鎖発光・粒・波紋・色あい・音)。ON/OFFでロジック一致、イベント1回 ---
+    const clr = (H) => { start(H, 0, 9); const G = H.g.G; let ev = 0, at = -1; const w = H.w;
+      if (w.FX && w.FX.emit) { const o = w.FX.emit; w.FX.emit = function (n) { if (n === 'stage.clear') ev++; return o.apply(this, arguments); }; }
+      const r = scripted(H, 150, (k) => { if (k === 3) { G.p.x = G.flag.x; G.p.y = G.flag.y; } if (at < 0 && G.cleared) at = k; });
+      return { h: djb(r.seq.join(String.fromCharCode(10))), ev, at, cleared: !!G.cleared }; };
+    const c0 = clr(H0), c1 = clr(H1); V.S = { off: c0, on: c1 };
+    add('S ステージクリア演出: ON/OFFで毎フレームの状態が一致(クリアの瞬間も同じ)、ONでは演出イベントが1回', c0.cleared && c1.cleared && c0.h === c1.h && c0.at === c1.at && c1.ev === 1 && c0.ev === 0, V.S);
+
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
     { // G1: ステージ開始のながい停止(紹介画面)中の入力
