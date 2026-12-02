@@ -144,7 +144,7 @@
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
     const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol || .05; s.buffer = b; s.connect(g); g.connect(out(a)); s.start();
   }
-  let gemCombo = 0, gemLast = 0;
+  let gemCombo = 0, gemLast = 0, introUntil = 0; // introUntil: ステージ紹介(ジングル)が おわるじこく。BGMは そのあとから はじまる
   const SFX = {
     jump() { tone(280, 520, .12, 'square', .04); }, land() { tone(120, 70, .06, 'triangle', .05); },
     swing() { noise(.08, .04); }, melt() { noise(.35, .05); tone(900, 300, .3, 'triangle', .03); }, hit() { tone(200, 60, .12, 'sawtooth', .06); noise(.06, .05); },
@@ -157,7 +157,7 @@
     hurt() { tone(300, 90, .25, 'sawtooth', .07); }, die() { BGM.jingle('miss'); },
     win() { BGM.jingle('clear'); }, perfect() { BGM.jingle('perfect'); }, check() { BGM.jingle('check'); },
     bounce() { tone(200, 700, .18, 'sine', .07); }, dash() { noise(.1, .05); tone(400, 200, .1, 'square', .03); },
-    freeze() { tone(900, 300, .25, 'triangle', .06); },
+    freeze() { tone(900, 300, .25, 'triangle', .06); }, stage() { BGM.jingle('stage'); },
   };
 
   // ===== 保存 =====
@@ -1982,7 +1982,7 @@
       if (!t) { t = document.createElement('div'); t.id = 'trans'; for (let i = 0; i < 14; i++) { const c = document.createElement('i'); c.style.setProperty('--i', i); t.append(c); } const b = document.createElement('b'); for (const k of ['small', 'strong', 'span']) b.append(document.createElement(k)); t.append(b); document.body.append(t); }
       if (info) { const [a, n, m] = t.querySelectorAll('b > *'); a.textContent = 'WORLD ' + info.world; n.textContent = info.id; m.textContent = info.name; }
       t.classList.remove('go'); void t.offsetWidth; t.className = 'go' + (info ? ' lab' : ''); // ← 1フレーム目から ぜんぶ おおっているので、ちらつかない
-      clearTimeout(UI.wipeT); UI.wipeT = setTimeout(() => { t.className = ''; }, info ? 2300 : 800);
+      clearTimeout(UI.wipeT); UI.wipeT = setTimeout(() => { t.className = ''; }, info ? 3400 : 800);
     },
     show(id) {
       const cur = document.querySelector('.screen:not(.hide)'), curId = cur ? '#' + cur.id : null, first = false;
@@ -2026,7 +2026,7 @@
     },
     restart() { if (G.mode !== 'play') return; const id = G.level.id; if (!practice && !G.cleared && !EDITOR_TEST) { save.fails = save.fails || {}; save.fails[id] = (save.fails[id] || 0) + 1; persist(); } loadLevel(G.levelIdx); UI.show(null); UI.assistNote(); },
     assistNote() { if (G.assisted) UI.toast('なんども ちょうせん している ね！ エナジーを 5わり ふやしたよ（クリアすると もとに もどる）', 4500); },
-    start(i) { G.mode = 'play'; loadLevel(i); UI.transLabel = { world: G.level.world, id: G.level.id, name: G.level.name }; UI.show(null); G.hitstop = 1.45; /* ステージ名が出ている間は、うごき・タイムを とめる */ UI.assistNote(); $('#hud').classList.remove('hide'); $('#touch').classList.remove('hide'); const t = $('#toast'); t.classList.add('hide'); G.paused = false; },
+    start(i) { G.mode = 'play'; loadLevel(i); UI.transLabel = { world: G.level.world, id: G.level.id, name: G.level.name }; UI.show(null); G.hitstop = 2.55; introUntil = performance.now() + 2600; SFX.stage(); /* ステージ名が出ている間は、うごき・タイムを とめる。はじまりの ジングルも ここで */ UI.assistNote(); $('#hud').classList.remove('hide'); $('#touch').classList.remove('hide'); const t = $('#toast'); t.classList.add('hide'); G.paused = false; },
     title() { G.mode = 'title'; UI.show('#screen-title'); $('#hud').classList.add('hide'); $('#touch').classList.add('hide'); $('#editbar').classList.add('hide'); },
     select() { G.mode = 'select'; UI.show('#screen-select'); $('#hud').classList.add('hide'); $('#touch').classList.add('hide'); $('#editbar').classList.add('hide'); UI.buildSelect(); },
     unlocked(i) { return true; }, // ためしあそびよう: ステージはじゆうにえらべる
@@ -2438,7 +2438,7 @@
     if (G.mode === 'title' || G.mode === 'opening') name = 'title';
     else if (G.mode === 'select') name = 'select';
     else if (G.mode === 'result') { name = 'select'; delay = 2.4; } // クリアのジングルが おわってから
-    else if (G.mode === 'play' && G.level && !G.cleared) name = (G.p && G.p.dead) ? null : bgmFor(G.level); // ミスのあいだは BGMを 止める
+    else if (G.mode === 'play' && G.level && !G.cleared) { name = (G.p && G.p.dead) ? null : bgmFor(G.level); if (performance.now() < introUntil) delay = (introUntil - performance.now()) / 1000; } // ミスのあいだは BGMを 止める
     BGM.want(name, delay);
     // うごいている・ゴールが ちかい ときは ドラムが にぎやかに、じっと かんがえている ときは しずかに
     const pl = G.mode === 'play' && G.p && !G.cleared ? G.p : null, nowMs = performance.now();
