@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Effect Studio</title>
+<style>
+:root{--bg:#1b2236;--pn:#242d47;--ln:#3a4668;--tx:#e8edf8;--sub:#9aa7c7;--ac:#70AD47}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 system-ui,sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+header h1{font-size:15px;margin:0}
+header a{color:#9BD28A}
+main{display:grid;grid-template-columns:minmax(300px,880px) 1fr;gap:14px;padding:14px}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+.panel{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:10px}
+#stage{width:100%;aspect-ratio:288/180;image-rendering:pixelated;display:block;border-radius:4px;cursor:crosshair;background:#000}
+button,select,input,textarea{font:inherit;color:var(--tx);background:#2f3a5c;border:1px solid var(--ln);border-radius:5px;padding:4px 8px}
+button{cursor:pointer}button:hover{background:#3a4772}
+button.pri{background:var(--ac);color:#10200a;border-color:var(--ac);font-weight:700}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+label{color:var(--sub)}
+input[type=range]{padding:0;width:130px;accent-color:var(--ac)}
+input[type=number]{width:64px}
+.step{border:1px solid var(--ln);border-radius:6px;padding:6px 8px;margin:6px 0;background:#1f2740}
+.step h4{margin:0 0 4px;display:flex;gap:8px;align-items:center;font-size:13px}
+.step h4 .sp{flex:1}
+.prm{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0}
+.prm span.v{display:inline-block;min-width:34px;color:#cfe}
+#bar{position:relative;height:26px;background:#1a2138;border:1px solid var(--ln);border-radius:4px;margin:6px 0}
+#bar i{position:absolute;top:3px;width:3px;height:18px;background:var(--ac);border-radius:2px}
+#bar b{position:absolute;top:0;width:1px;height:26px;background:#fff8}
+textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-space:pre}
+.stat{color:var(--sub);font-variant-numeric:tabular-nums}
+.hint{color:var(--sub);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎆 Effect Studio</h1>
+  <span class="hint">演出を つくって その場で プレビュー。ステージをクリックで 発火。ゲームと同じ FX モジュール(fx/fx_core.js)が 動いています。</span>
+  <span style="flex:1"></span>
+  <a href="index.html?fx=1" target="_blank">ゲームで試す（?fx=1）</a>
+</header>
+<main>
+  <section>
+    <div class="panel">
+      <canvas id="stage" width="288" height="180"></canvas>
+      <div class="row">
+        <button class="pri" id="play">▶ 再生</button>
+        <label><input type="checkbox" id="loop"> くりかえし</label>
+        <label><input type="checkbox" id="on" checked> 演出ON</label>
+        <label>強度 <input type="range" id="int" min="0" max="2" step="0.05" value="1"> <span id="intv">1.00</span></label>
+        <label>速度 <input type="range" id="ts" min="0.1" max="1" step="0.05" value="1"> <span id="tsv">1.00</span></label>
+        <label>ブロック色 <input type="color" id="col" value="#B07A4F"></label>
+      </div>
+      <div class="row stat" id="stats"></div>
+      <div id="bar"></div>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <b>JSON（プリセット全体）</b>
+      <div class="row">
+        <button id="apply">この JSON を適用</button>
+        <button id="export">エクスポート(.json)</button>
+        <button id="copyjs">ゲーム用 JS をコピー</button>
+        <label>インポート <input type="file" id="imp" accept=".json,application/json"></label>
+      </div>
+      <textarea id="json" spellcheck="false"></textarea>
+      <div class="hint" id="jmsg"></div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="row">
+      <label>プリセット <select id="sel"></select></label>
+      <button id="new">新規</button><button id="dup">複製</button><button id="del">削除</button>
+      <button id="save">ブラウザに保存</button><button id="load">保存を読込</button><button id="reset">初期に戻す</button>
+    </div>
+    <div class="row"><label>名前 <input id="label" size="18"></label> <label>イベント名 <input id="evt" size="16" placeholder="例: block.break"></label></div>
+    <div class="row"><label>ステップ追加</label><select id="addt"></select><button id="add">＋追加</button></div>
+    <div id="steps"></div>
+  </section>
+</main>
+<script src="fx/fx_core.js"></script>
+<script src="fx/fx_presets.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const W = 288, H = 180, cv = $('#stage'), ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  const BLOCK = { x: 144, y: 118 };           // ステージ中央の ブロック(16×16)
+  const KEY = 'fx_studio_data';
+  const DEFAULT = JSON.parse(JSON.stringify(window.FX_DATA));
+  let data = JSON.parse(JSON.stringify(DEFAULT)), cur = Object.keys(data.presets)[0];
+  let blockHide = 0, hitstop = 0, shake = 0, flash = 0, ts = 1, loopT = 0;
+
+  // ---- 部品の スキーマ: 種類ごとに スライダーを つくる ----
+  const SCHEMA = {
+    particles: [['count', '数', 0, 80, 1, 8], ['speed', '速さ', 0, 300, 1, [40, 100], 1], ['angle', '角度(度)', -360, 360, 1, [0, 360], 1], ['life', '寿命(秒)', .05, 2, .01, [.3, .6], 1], ['size', 'サイズ(px)', 1, 4, 1, [1, 2], 1], ['gravity', '重力', -300, 500, 1, 200], ['drag', '減速', 0, 6, .1, 0], ['radius', '出る範囲(px)', 0, 24, 1, 4]],
+    shake: [['amp', '強さ', 0, 12, .5, 3]], flash: [['value', '明るさ', 0, .6, .01, .15]], hitstop: [['sec', '秒', 0, .3, .01, .05]],
+    ripple: [['radius', '半径(px)', 4, 60, 1, 20], ['dur', '秒', .1, 1, .01, .3], ['width', '太さ', 1, 3, 1, 1]],
+    zoom: [['amount', 'ズーム量', 0, .15, .005, .03], ['dur', '秒', .05, .6, .01, .15]],
+    tone: [['f0', '開始Hz', 60, 2400, 5, 440], ['f1', '終了Hz', 30, 2400, 5, 440], ['dur', '秒', .03, .6, .01, .1], ['vol', '音量', 0, .12, .005, .05], ['pitchVar', 'ピッチ揺れ', 0, .2, .005, .04]],
+    noise: [['dur', '秒', .02, .5, .01, .08], ['vol', '音量', 0, .12, .005, .04]],
+  };
+  const NAMES = { particles: '粒子', shake: 'カメラシェイク', flash: 'フラッシュ', hitstop: 'ヒットストップ', ripple: '波紋', zoom: 'ズーム', tone: '音(ピッチ)', noise: 'ノイズ音' };
+  const EXTRA = { particles: ['colors', '色 (カンマ区切り。@ = ブロック色)'], ripple: ['color', '色 (@ = ブロック色)'], tone: ['wave', '波形'] };
+
+  // ---- 音(ゲームと おなじ つくり) ----
+  let ac = null; const audio = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = false; } } if (ac && ac.state === 'suspended') ac.resume(); return ac; };
+  FX.bind({
+    shake(v) { shake = Math.max(shake, v); }, flash(v) { flash = Math.max(flash, v); }, hitstop(s) { hitstop = Math.max(hitstop, s); },
+    tone(f0, f1, d, w, v, pv) { const a = audio(); if (!a) return; const j = 1 + (Math.random() - .5) * 2 * pv, o = a.createOscillator(), g = a.createGain(), t = a.currentTime; o.type = w || 'square'; o.frequency.setValueAtTime(f0 * j, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1 * j), t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + .02); },
+    noise(d, v) { const a = audio(); if (!a) return; const b = a.createBuffer(1, Math.max(1, a.sampleRate * d), a.sampleRate), x = b.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length); const s = a.createBufferSource(), g = a.createGain(); g.gain.value = v; s.buffer = b; s.connect(g); g.connect(a.destination); s.start(); },
+  });
+
+  // ---- プレビュー ----
+  const fire = (x, y) => { FX.reset(); FX.load(data); blockHide = .3; FX.play(cur, { x: x === undefined ? BLOCK.x + 8 : x, y: y === undefined ? BLOCK.y + 8 : y, color: $('#col').value }); loopT = 0; };
+  function scene() {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#9fd3f2'); g.addColorStop(1, '#d9eefb'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    for (let x = 0; x < W; x += 16) { ctx.fillStyle = '#7a5530'; ctx.fillRect(x, 134, 16, 46); ctx.fillStyle = '#5FAE3F'; ctx.fillRect(x, 134, 16, 3); ctx.fillStyle = '#5b3d20'; ctx.fillRect(x, 134 + 15, 16, 1); ctx.fillRect(x + 15, 137, 1, 43); }
+    if (blockHide <= 0) { const c = $('#col').value; ctx.fillStyle = c; ctx.fillRect(BLOCK.x, BLOCK.y, 16, 16); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(BLOCK.x, BLOCK.y, 16, 2); ctx.fillRect(BLOCK.x, BLOCK.y, 2, 16); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(BLOCK.x, BLOCK.y + 14, 16, 2); ctx.fillRect(BLOCK.x + 14, BLOCK.y, 2, 16); }
+  }
+  let last = performance.now(), fpsN = 0, fpsT = 0, fps = 0;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const raw = Math.min(.1, (now - last) / 1000); last = now; fpsN++; fpsT += raw; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
+    let dt = raw * ts;
+    if (hitstop > 0) { hitstop -= raw; dt = 0; } else { FX.update(dt); if (blockHide > 0) blockHide -= dt; if (shake > 0) shake = Math.max(0, shake - 30 * dt); if (flash > 0) flash -= dt; }
+    if ($('#loop').checked) { loopT += raw; if (loopT > 1.6) fire(); }
+    ctx.save(); const z = FX.zoom; ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2 + (shake ? (Math.random() - .5) * shake : 0), -H / 2);
+    scene(); FX.draw(ctx, 0, 0); ctx.restore();
+    if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, flash * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
+    $('#stats').textContent = 'FPS ' + fps + '　粒子 ' + FX.stats.particles + '　波紋 ' + FX.stats.ripples + '　再生中 ' + FX.stats.timelines + '　Tween ' + FX.stats.tweens;
+  }
+
+  // ---- エディタUI ----
+  const steps = () => data.presets[cur].steps;
+  function render() {
+    const sel = $('#sel'); sel.innerHTML = ''; for (const k in data.presets) { const o = document.createElement('option'); o.value = k; o.textContent = k + (data.presets[k].label ? '（' + data.presets[k].label + '）' : ''); sel.append(o); } sel.value = cur;
+    $('#label').value = data.presets[cur].label || ''; $('#evt').value = Object.keys(data.events).filter(e => [].concat(data.events[e]).includes(cur)).join(', ');
+    const box = $('#steps'); box.innerHTML = '';
+    steps().forEach((s, i) => box.append(stepCard(s, i)));
+    // タイムライン(at の位置)
+    const bar = $('#bar'); bar.innerHTML = ''; const span = Math.max(1, ...steps().map(s => (s.at || 0) + .1));
+    steps().forEach(s => { const m = document.createElement('i'); m.style.left = 'calc(' + ((s.at || 0) / span * 100) + '% - 1px)'; m.title = NAMES[s.type] + ' @' + (s.at || 0) + 's'; bar.append(m); });
+    $('#json').value = JSON.stringify(data, null, 1);
+  }
+  function slider(label, min, max, step, val, on) {
+    const w = document.createElement('span'); w.className = 'prm'; const l = document.createElement('label'); l.textContent = label; const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = val; const v = document.createElement('span'); v.className = 'v'; v.textContent = val;
+    r.oninput = () => { v.textContent = r.value; on(parseFloat(r.value)); }; r.onchange = () => { render(); fire(); }; w.append(l, r, v); return w;
+  }
+  function stepCard(s, i) {
+    const d = document.createElement('div'); d.className = 'step';
+    const h = document.createElement('h4'); h.innerHTML = '<span>' + (i + 1) + '. ' + NAMES[s.type] + '</span><span class="sp"></span>';
+    const del = document.createElement('button'); del.textContent = '✕'; del.onclick = () => { steps().splice(i, 1); render(); fire(); }; h.append(del); d.append(h);
+    d.append(slider('開始(秒)', 0, 1.5, .01, s.at || 0, v => { s.at = v; }));
+    for (const [k, lab, min, max, st, def, isPair] of SCHEMA[s.type]) {
+      if (isPair) { let p = Array.isArray(s[k]) ? s[k] : (s[k] === undefined ? def : [s[k], s[k]]); s[k] = p; d.append(slider(lab + ' 最小', min, max, st, p[0], v => { p[0] = v; }), slider('最大', min, max, st, p[1], v => { p[1] = v; })); }
+      else d.append(slider(lab, min, max, st, s[k] === undefined ? def : s[k], v => { s[k] = v; }));
+    }
+    const ex = EXTRA[s.type]; if (ex) {
+      const w = document.createElement('span'); w.className = 'prm'; const l = document.createElement('label'); l.textContent = ex[1]; w.append(l);
+      if (ex[0] === 'wave') { const sl = document.createElement('select'); ['square', 'triangle', 'sawtooth', 'sine'].forEach(x => { const o = document.createElement('option'); o.value = x; o.textContent = x; sl.append(o); }); sl.value = s.wave || 'square'; sl.onchange = () => { s.wave = sl.value; render(); fire(); }; w.append(sl); }
+      else { const t = document.createElement('input'); t.size = 30; t.value = ex[0] === 'colors' ? (s.colors || ['@']).join(',') : (s.color || '@'); t.onchange = () => { if (ex[0] === 'colors') s.colors = t.value.split(',').map(x => x.trim()).filter(Boolean); else s.color = t.value.trim(); render(); fire(); }; w.append(t); }
+      d.append(w);
+    }
+    return d;
+  }
+  function addOptions() { const a = $('#addt'); for (const k in NAMES) { const o = document.createElement('option'); o.value = k; o.textContent = NAMES[k]; a.append(o); } }
+  const defStep = (type) => { const s = { at: 0, type }; for (const [k, , , , , def] of SCHEMA[type]) s[k] = JSON.parse(JSON.stringify(def)); if (type === 'particles') s.colors = ['@', '#fff']; if (type === 'tone') s.wave = 'square'; return s; };
+  const uniq = (base) => { let n = base, i = 2; while (data.presets[n]) n = base + i++; return n; };
+  function setMsg(t, ok) { const m = $('#jmsg'); m.textContent = t; m.style.color = ok === false ? '#ff9b9b' : '#9BD28A'; }
+
+  $('#play').onclick = () => { audio(); fire(); };
+  cv.onclick = (e) => { audio(); const r = cv.getBoundingClientRect(); fire((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); };
+  $('#on').onchange = () => { FX.config.enabled = $('#on').checked; };
+  $('#int').oninput = () => { FX.config.intensity = parseFloat($('#int').value); $('#intv').textContent = FX.config.intensity.toFixed(2); };
+  $('#ts').oninput = () => { ts = parseFloat($('#ts').value); $('#tsv').textContent = ts.toFixed(2); };
+  $('#sel').onchange = () => { cur = $('#sel').value; render(); fire(); };
+  $('#label').onchange = () => { data.presets[cur].label = $('#label').value; render(); };
+  $('#evt').onchange = () => { for (const e in data.events) { const a = [].concat(data.events[e]).filter(x => x !== cur); if (a.length) data.events[e] = a.length === 1 ? a[0] : a; else delete data.events[e]; } $('#evt').value.split(',').map(x => x.trim()).filter(Boolean).forEach(e => { data.events[e] = data.events[e] ? [].concat(data.events[e], cur) : cur; }); render(); };
+  $('#add').onclick = () => { steps().push(defStep($('#addt').value)); render(); fire(); };
+  $('#new').onclick = () => { const n = uniq('preset'); data.presets[n] = { label: '新しい演出', steps: [defStep('particles')] }; cur = n; render(); fire(); };
+  $('#dup').onclick = () => { const n = uniq(cur + '_copy'); data.presets[n] = JSON.parse(JSON.stringify(data.presets[cur])); cur = n; render(); };
+  $('#del').onclick = () => { if (Object.keys(data.presets).length < 2) return; delete data.presets[cur]; for (const e in data.events) { const a = [].concat(data.events[e]).filter(x => x !== cur); if (a.length) data.events[e] = a; else delete data.events[e]; } cur = Object.keys(data.presets)[0]; render(); };
+  $('#save').onclick = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); setMsg('ブラウザに保存しました'); } catch (e) { setMsg('保存できませんでした', false); } };
+  $('#load').onclick = () => { try { const t = localStorage.getItem(KEY); if (!t) { setMsg('保存されたものが ありません', false); return; } data = JSON.parse(t); cur = Object.keys(data.presets)[0]; render(); setMsg('読み込みました'); } catch (e) { setMsg('読み込めませんでした', false); } };
+  $('#reset').onclick = () => { data = JSON.parse(JSON.stringify(DEFAULT)); cur = Object.keys(data.presets)[0]; render(); setMsg('初期状態に戻しました'); };
+  $('#apply').onclick = () => { try { const d = JSON.parse($('#json').value); if (!d.presets || typeof d.presets !== 'object') throw new Error('presets がありません'); data = { events: d.events || {}, presets: d.presets }; if (!data.presets[cur]) cur = Object.keys(data.presets)[0]; render(); setMsg('適用しました'); } catch (e) { setMsg('JSON エラー: ' + e.message, false); } };
+  $('#export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = 'fx_presets.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  $('#copyjs').onclick = async () => { const t = 'window.FX_DATA = ' + JSON.stringify(data, null, 2) + ';\nif (window.FX) window.FX.load(window.FX_DATA);\n'; try { await navigator.clipboard.writeText(t); setMsg('コピーしました。fx/fx_presets.js に はりつけると ゲームに 反映されます'); } catch (e) { $('#json').value = t; setMsg('コピーできないので、上の欄に 出しました', false); } };
+  $('#imp').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { $('#json').value = await f.text(); $('#apply').click(); } catch (x) { setMsg('読み込めませんでした', false); } };
+
+  addOptions(); render(); FX.load(data); requestAnimationFrame(loop); setTimeout(() => fire(), 300);
+  window.__fxStudio = { get data() { return data; }, fire };
+})();
+</script>
+</body>
+</html>
