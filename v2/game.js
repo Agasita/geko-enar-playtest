@@ -1187,6 +1187,11 @@
         moveCluster(m); m.off -= 1;
         const all = magClusters().find(cl => cl.some(c => c[0] === m.cells[0][0] && c[1] === m.cells[0][1]));
         const pl = all ? clusterPull(all) : null;
+        if (all && all.length > m.cells.length) { // 演出だけ: べつの じしゃくと くっついた しゅんかん(ロジックには さわらない)
+          const old = new Set(m.cells.map(c => mk(c[0], c[1])));
+          const nb = all.find(c => !old.has(mk(c[0], c[1])));
+          if (nb) fxEmit('block.merge', nb[0] * T + 8, nb[1] * T + 8, '#8D97B3', () => {});
+        }
         if (all) m.cells = all; // くっついた じしゃくも なかまに
         if (!pl || pl.dx !== m.dx || pl.dy !== m.dy || !clusterFree(m.cells, m.dx, m.dy) || destClaimed(m.cells, m.dx, m.dy, m)) { m.off = 0; G.mgs.splice(G.mgs.indexOf(m), 1); SFX.place(); break; }
       }

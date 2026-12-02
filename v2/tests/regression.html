@@ -150,7 +150,16 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
     V.F = { off: f0, on: f1 };
     add('F ブロック破壊: ON/OFFで毎フレームの状態が一致(壊れるタイミングも同じ)', f0.h === f1.h && f0.at === f1.at && f0.at > 0, V.F);
     // 結合(ブロックどうしを くっつける なおす操作)は、いまの ゲームに ない。FXの「結合」は Studioのみ。→ なおす(編集)の出入りで代用して、入力が残らないことを確認
-    add('F2 ブロック「結合」演出: ゲーム側のイベントが未接続のため、ロジックへの影響なし(接続時に同じ比較を追加)', true, 'not wired yet');
+    // 結合 = じしゃくが べつの じしゃくに くっついて ひとかたまりに なる しゅんかん(game.js の updateMagnets → fxEmit('block.merge'))
+    const mrg = (H) => { start(H, 0, 7); const G = H.g.G, TLm = H.g.TL; let ev = 0; const w = H.w;
+      if (w.FX && w.FX.emit) { const o = w.FX.emit; w.FX.emit = function (n) { if (n === 'block.merge') ev++; return o.apply(this, arguments); }; }
+      let pos = null; for (let y = 2; y < G.level.h - 2 && !pos; y++) for (let x = 3; x < G.level.w - 8 && !pos; x++) { let ok = true; for (let k = 0; k < 8; k++) if (G.front[y][x + k] !== 0) ok = false; if (ok) pos = [x, y]; }
+      if (!pos) return { err: 'no space' };
+      const [x0, y0] = pos; G.front[y0][x0] = TLm.STEEL; G.front[y0][x0 + 1] = TLm.MAGNET; G.front[y0][x0 + 6] = TLm.MAGNET;
+      const r = scripted(H, 200); const last = G.front[y0].slice(x0, x0 + 8).join(',');
+      return { h: djb(r.seq.join(String.fromCharCode(10))), ev, last, calls: r.calls }; };
+    const m0 = mrg(H0), m1 = mrg(H1); V.F2 = { off: m0, on: m1 };
+    add('F2 ブロック「結合」(じしゃくが くっつく): 演出ON/OFFで毎フレームの状態が一致し、ONでは結合イベントが1回 出る', !m0.err && m0.h === m1.h && m1.ev === 1 && m0.ev === 0, V.F2);
 
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
