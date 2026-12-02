@@ -228,12 +228,40 @@
     const cx = Math.round(G.cam.x + (G.sx || 0)), cy = Math.round(G.cam.y), T = 16;
     const off = Math.max(0, Math.min(im.width - W, Math.round(cx * .08))); // 遠景は、カメラの8%だけ ゆっくり ずれる(ステージが長くても、絵のはしで とまる)
     const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(im, -off, 0); ctx.imageSmoothingEnabled = sm;
+    if (!(G.edit && G.edit.on)) { const rc = RIDGE[lookOf(lv)] || RIDGE[1], kk = lookOf(lv); if (kk !== 13) { ridge(ctx, W, H, cx, .2, H * .84, 20, rc, kk * 1.7, .34); ridge(ctx, W, H, cx, .4, H * .95, 12, rc, kk * 2.9 + 3, .5); } weather(ctx, G, lv, W, H); }
     if (G.edit && G.edit.on) {
       ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = 'rgba(255,255,255,.7)';
       for (let x = -(((cx % T) + T) % T); x < W; x += T) ctx.fillRect(x, 0, 1, H);
       for (let y = -(((cy % T) + T) % T); y < H; y += T) ctx.fillRect(0, y, W, 1);
     }
+  }
+  // ---- 奥行き: 遠景の まえに、ゆっくり ながれる 2まいの「おかの かげ」と、ワールドごとの そらの ようす(花びら・雪・ほたる など) ----
+  const RIDGE = { 1: '#4F8F3E', 2: '#274D31', 3: '#5E85A8', 4: '#6A3E54', 5: '#222C47', 6: '#7FB35F', 7: '#BF9A58', 8: '#7A3E1C', 9: '#A9BDD6', 10: '#10163A', 11: '#F4FAFF', 12: '#241010', 13: '#173026', 14: '#222C47' };
+  function ridge(ctx, W, H, cx, par, base, amp, col, seed, alpha) {
+    ctx.fillStyle = col; const a = ctx.globalAlpha; ctx.globalAlpha = alpha; const o = cx * par;
+    for (let x = 0; x < W; x++) { const u = (x + o) / 40 + seed; const h = Math.round(base - amp * (.5 + .3 * Math.sin(u) + .2 * Math.sin(u * 2.3 + seed * 2))); ctx.fillRect(x, h, 1, H - h); }
+    ctx.globalAlpha = a;
+  }
+  function weather(ctx, G, lv, W, H) {
+    const k = lookOf(lv), t = G.t || 0, cx = G.cam.x || 0, cy = G.cam.y || 0;
+    const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+    const wr = (v, m) => ((v % m) + m) % m;
+    const N = (n, f) => { for (let i = 0; i < n; i++) f(i, hash(i * 3.1 + k), hash(i * 7.7 + k + 5), hash(i * 11.3 + k + 9)); };
+    const par = .35, ox = cx * par, oy = cy * .15;
+    if (k === 1 || k === 7) N(8, (i, a, b, c) => { const x = wr(a * W + t * (6 + c * 6) - ox, W + 10) - 5, y = wr(b * H * .8 + Math.sin(t * 1.3 + i) * 5 - oy, H); R(x, y, 1, 1, '#fff'); if (Math.sin(t * 3 + i * 2) > .5) R(x - 1, y, 3, 1, 'rgba(255,255,255,.6)'); }); // たんぽぽの わたげ・ひかり
+    else if (k === 2) N(10, (i, a, b, c) => { const x = wr(a * W + Math.sin(t * .8 + i) * 8 - ox, W), y = wr(b * H + Math.cos(t * .6 + i * 2) * 6 - oy, H), g = .5 + .5 * Math.sin(t * 2 + i * 1.7); R(x, y, 1, 1, 'rgba(255,248,150,' + (.35 + .55 * g) + ')'); if (g > .8) R(x - 1, y - 1, 3, 3, 'rgba(255,248,150,.25)'); }); // ほたる
+    else if (k === 3) N(8, (i, a, b, c) => { const x = wr(a * W - ox, W), y = H * (.62 + b * .3); if (Math.sin(t * 2.4 + i * 3) > .55) { R(x - 1, y, 3, 1, '#fff'); R(x, y - 1, 1, 3, '#fff'); } }); // みなもの きらめき
+    else if (k === 4) N(5, (i, a, b, c) => { const x = wr(a * (W + 40) + t * (10 + c * 8) - ox, W + 40) - 20, y = H * (.12 + b * .3) + Math.sin(t * 3 + i * 2) * 2; R(x, y, 3, 1, '#4A2F44'); R(x + 1, y - 1, 1, 1, '#4A2F44'); R(x + 3, y - 1, 1, 1, '#4A2F44'); }); // とおくの とり
+    else if (k === 5 || k === 14) N(14, (i, a, b, c) => { const x = wr(a * W + Math.sin(t * .4 + i) * 6 - ox, W), y = wr(b * H - t * (2 + c * 4) - oy, H); R(x, y, 1, 1, 'rgba(190,215,255,' + (.25 + .35 * c) + ')'); }); // ほこり・みず
+    else if (k === 6) N(16, (i, a, b, c) => { const x = wr(a * (W + 20) - t * (10 + c * 8) - ox + Math.sin(t * 2 + i) * 4, W + 20) - 10, y = wr(b * H + t * (9 + c * 7) - oy, H); R(x, y, 2, 1, c > .5 ? '#FFC0D4' : '#fff'); }); // 花びら
+    else if (k === 8) N(14, (i, a, b, c) => { const x = wr(a * (W + 20) - t * (8 + c * 6) - ox + Math.sin(t * 1.6 + i) * 5, W + 20) - 10, y = wr(b * H + t * (10 + c * 7) - oy, H); R(x, y, 2, 2, ['#E8571B', '#F5A623', '#C0392B', '#D4A017'][i % 4]); }); // おちば
+    else if (k === 9) N(26, (i, a, b, c) => { const sz = c > .75 ? 2 : 1, x = wr(a * W + Math.sin(t + i) * 4 - ox * (.6 + c), W), y = wr(b * H + t * (10 + c * 14) - oy, H); R(x, y, sz, sz, '#fff'); }); // ゆき
+    else if (k === 10) { N(12, (i, a, b, c) => { const x = wr(a * W - ox * .3, W), y = b * H * .6; if (Math.sin(t * 2.6 + i * 2.3) > -.3) { R(x, y, 1, 1, '#fff'); if (i % 4 === 0) { R(x - 1, y, 3, 1, 'rgba(255,255,255,.7)'); R(x, y - 1, 1, 3, 'rgba(255,255,255,.7)'); } } });
+      const q = wr(t * .12, 1); if (q < .1) { const x = W * (.2 + q * 6), y = H * .1 + q * 120; R(x, y, 3, 1, '#fff'); R(x - 3, y - 2, 2, 1, 'rgba(255,255,255,.5)'); } } // ほし・ながれぼし
+    else if (k === 11) N(5, (i, a, b, c) => { const x = wr(a * (W + 60) - t * (4 + c * 5) - ox * 1.4, W + 60) - 30, y = H * (.1 + b * .75); R(x, y, 10 + c * 10, 1, 'rgba(255,255,255,.55)'); R(x + 3, y - 1, 6 + c * 6, 1, 'rgba(255,255,255,.4)'); }); // ながれる くも
+    else if (k === 12) N(18, (i, a, b, c) => { const x = wr(a * W + Math.sin(t * 2 + i) * 4 - ox, W), y = wr(b * H - t * (14 + c * 18) - oy, H); R(x, y, 1, 1, i % 2 ? '#FFB347' : '#FF6B2B'); }); // ひのこ
+    else if (k === 13) N(10, (i, a, b, c) => { const f = Math.floor(t * 6 + i * 3); if (hash(f + i) > .55) R(hash(f * 3 + i) * W, hash(f * 5 + i) * H, 1 + (i % 3) * 2, 1, i % 2 ? '#6CFFB0' : '#FF5CA8'); }); // ノイズ
   }
   function drawBg(ctx, G, lv, W, H) {
     const sh = sheetOf(lv), far = farOf(lv);
