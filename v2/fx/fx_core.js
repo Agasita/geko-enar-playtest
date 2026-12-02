@@ -68,7 +68,7 @@
     const sa = s.angle === undefined ? [0, 360] : an, rad = s.radius || 0;
     for (let i = 0; i < n && P.length < MAX_P; i++) {
       const a = rnd(sa[0], sa[1]) * Math.PI / 180, v = rnd(sp[0], sp[1]);
-      let c = cols[(Math.random() * cols.length) | 0]; if (c === '@') c = tl.color || '#fff'; // '@' = ゲームから 渡された いろ(ブロックの いろ)
+      let c = cols[(rand() * cols.length) | 0]; if (c === '@') c = tl.color || '#fff'; // '@' = ゲームから 渡された いろ(ブロックの いろ)
       const q = free.pop() || {};
       q.x = tl.x + (rad ? rnd(-rad, rad) : 0); q.y = tl.y + (rad ? rnd(-rad, rad) : 0);
       q.vx = Math.cos(a) * v; q.vy = Math.sin(a) * v; q.g = s.gravity === undefined ? 200 : s.gravity; q.drag = s.drag || 0;
