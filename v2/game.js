@@ -170,6 +170,8 @@
     hitstop(s) { G.hitstop = Math.max(G.hitstop, s); }, // 唯一、ゲーム時間を止める演出。FX.config.allowHitstop で ひとまとめに 無効にできる
     tone(f0, f1, d, w, v, pv) { const j = 1 + (vr() - .5) * 2 * pv; tone(f0 * j, f1 * j, d, w, v, true); }, noise(d, v) { noise(d, v); },
   });
+  // Effect Studio で「ブラウザに保存」し、「ゲームで使う」を ONにしていれば、その内容を ゲームでも つかう(コードを さわらずに 調整できる)。足りない演出は 初期のもので おぎなう
+  if (FXON && !/[?&]fxdef=1/.test(location.search)) { try { if (localStorage.getItem('fx_studio_use') === '1') { const d = JSON.parse(localStorage.getItem('fx_studio_data') || 'null'), B = window.FX_DATA; if (d && d.presets && B) FX.load({ events: Object.assign({}, B.events, d.events), presets: Object.assign({}, B.presets, d.presets) }); } } catch (e) { /* 読めなければ 初期のまま */ } }
   const fxEmit = (ev, x, y, color, legacy) => { if (FXON) FX.emit(ev, { x, y, color }); else legacy(); }; // FXが 有効なら プリセットで、無効なら これまでの 演出
 
   // ===== 保存 =====

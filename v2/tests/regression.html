@@ -31,7 +31,7 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
 
   // ---- ゲームを iframe で ひらく(演出ONは ?fx=1) ----
   async function boot(fx) {
-    const f = document.createElement('iframe'); f.src = '../index.html?' + (fx ? 'fx=1&' : '') + 'cb=' + Date.now() + Math.floor(Math.random() * 1e6); document.body.append(f);
+    const f = document.createElement('iframe'); f.src = '../index.html?' + (fx ? 'fx=1&fxdef=1&' : '') + 'cb=' + Date.now() + Math.floor(Math.random() * 1e6); document.body.append(f);
     await new Promise(r => { f.onload = r; });
     for (let i = 0; i < 50 && !(f.contentWindow.__geko); i++) await sleep(100);
     const w = f.contentWindow, g = w.__geko;

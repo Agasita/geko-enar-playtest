@@ -73,7 +73,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
     <div class="row">
       <label>プリセット <select id="sel"></select></label>
       <button id="new">新規</button><button id="dup">複製</button><button id="del">削除</button>
-      <button id="save">ブラウザに保存</button><button id="load">保存を読込</button><button id="reset">初期に戻す</button>
+      <button id="save">ブラウザに保存</button><label title="ONにすると、保存した内容が ゲーム(?fx=1・せっていの「演出」)で つかわれる"><input type="checkbox" id="use"> 保存した内容を ゲームで使う</label><button id="load">保存を読込</button><button id="reset">初期に戻す</button>
     </div>
     <div class="row"><label>名前 <input id="label" size="18"></label> <label>イベント名 <input id="evt" size="16" placeholder="例: block.break"></label></div>
     <div class="row"><label>ステップ追加</label><select id="addt"></select><button id="add">＋追加</button></div>
@@ -184,6 +184,8 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   $('#new').onclick = () => { const n = uniq('preset'); data.presets[n] = { label: '新しい演出', steps: [defStep('particles')] }; cur = n; render(); fire(); };
   $('#dup').onclick = () => { const n = uniq(cur + '_copy'); data.presets[n] = JSON.parse(JSON.stringify(data.presets[cur])); cur = n; render(); };
   $('#del').onclick = () => { if (Object.keys(data.presets).length < 2) return; delete data.presets[cur]; for (const e in data.events) { const a = [].concat(data.events[e]).filter(x => x !== cur); if (a.length) data.events[e] = a; else delete data.events[e]; } cur = Object.keys(data.presets)[0]; render(); };
+  const useEl = $('#use'); try { useEl.checked = localStorage.getItem('fx_studio_use') === '1'; } catch (e) { /* ignore */ }
+  useEl.onchange = () => { try { localStorage.setItem('fx_studio_use', useEl.checked ? '1' : '0'); setMsg(useEl.checked ? 'ゲームで、保存した内容を つかいます(「ブラウザに保存」した もの)' : 'ゲームは、初期の演出に もどりました'); } catch (e) { setMsg('保存できませんでした', false); } };
   $('#save').onclick = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); setMsg('ブラウザに保存しました'); } catch (e) { setMsg('保存できませんでした', false); } };
   $('#load').onclick = () => { try { const t = localStorage.getItem(KEY); if (!t) { setMsg('保存されたものが ありません', false); return; } data = JSON.parse(t); cur = Object.keys(data.presets)[0]; render(); setMsg('読み込みました'); } catch (e) { setMsg('読み込めませんでした', false); } };
   $('#reset').onclick = () => { data = JSON.parse(JSON.stringify(DEFAULT)); cur = Object.keys(data.presets)[0]; render(); setMsg('初期状態に戻しました'); };
