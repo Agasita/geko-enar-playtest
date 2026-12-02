@@ -446,7 +446,7 @@
       if (p.ground) { const fy = Math.floor((p.y + p.h + 1) / T); for (let tx = Math.floor(p.x / T); tx <= Math.floor((p.x + p.w - 1) / T); tx++) if (isFragile(tx, fy) && G.lock[fy][tx] !== LOCK_ID.PLAYER) { const k = tx + ',' + fy; stand.add(k); G.crumb[k] = (G.crumb[k] || 0) + dt; if (G.crumb[k] > .45) { breakCrack(tx, fy); delete G.crumb[k]; } } }
       for (const k of Object.keys(G.crumb)) if (!stand.has(k)) { G.crumb[k] -= dt; if (G.crumb[k] <= 0) delete G.crumb[k]; }
     }
-    if (p.ground && !p.wasGround) { p.squash = .3; SFX.land(); const hard = Math.min(1, Math.max(0, (p.impact || 0) - 120) / 280); spawnDust(p.x + 5, p.y + 14, 4 + Math.round(hard * 6), 28 + hard * 30); if (hard > .6) G.shake = Math.max(G.shake, 1.5); }
+    if (p.ground && !p.wasGround) { p.squash = .3; const hard = Math.min(1, Math.max(0, (p.impact || 0) - 120) / 280); fxEmit(hard > .6 ? 'ener.landHard' : hard > .15 ? 'ener.land' : 'ener.landSoft', p.x + 5, p.y + 15, '#E4ECF8', () => { SFX.land(); spawnDust(p.x + 5, p.y + 14, 4 + Math.round(hard * 6), 28 + hard * 30); if (hard > .6) G.shake = Math.max(G.shake, 1.5); }); }
     // みどりのブロック=ばね
     if (p.ground && p.vy >= 0 && G.lifts.some(L => L.col === 3 && onLift(L))) { p.vy = -TU.BOUNCE; p.hover = TU.HOVER_T; p.free = true; p.ground = false; p.coyote = 0; p.squash = -.4; SFX.bounce(); spawnParts(p.x + 5, p.y + 14, 8, '#8FD18A', 40); }
     if (p.ground && p.vy >= 0) {

@@ -4,7 +4,10 @@
 window.FX_DATA = {
   "events": {
     "block.break": "blockBreak",
-    "block.merge": "blockMerge"
+    "block.merge": "blockMerge",
+    "ener.landSoft": "enerLandSoft",
+    "ener.land": "enerLand",
+    "ener.landHard": "enerLandHard"
   },
   "presets": {
     "blockBreak": {
@@ -18,6 +21,33 @@ window.FX_DATA = {
         { "at": 0,    "type": "noise", "dur": 0.07, "vol": 0.05 },
         { "at": 0,    "type": "tone", "f0": 200, "f1": 60, "dur": 0.12, "wave": "sawtooth", "vol": 0.05 },
         { "at": 0.06, "type": "particles", "count": 6, "speed": [20, 70], "angle": [-180, 0], "gravity": 120, "life": [0.3, 0.6], "size": [1, 1], "colors": ["#FFF6C8", "#fff"], "radius": 8 }
+      ]
+    },
+    "enerLandSoft": {
+      "label": "エナー着地(ふわっ)",
+      "steps": [
+        { "at": 0, "type": "particles", "count": 3, "speed": [10, 30], "angle": [-170, -10], "gravity": 40, "life": [0.2, 0.35], "size": [1, 2], "colors": ["@", "#fff"], "radius": 3, "drag": 2 },
+        { "at": 0, "type": "tone", "f0": 150, "f1": 90, "dur": 0.05, "wave": "triangle", "vol": 0.03 }
+      ]
+    },
+    "enerLand": {
+      "label": "エナー着地",
+      "steps": [
+        { "at": 0, "type": "particles", "count": 6, "speed": [20, 55], "angle": [-175, -5], "gravity": 60, "life": [0.25, 0.45], "size": [1, 2], "colors": ["@", "#fff", "#C9D3E6"], "radius": 4, "drag": 2 },
+        { "at": 0, "type": "ripple", "radius": 9, "dur": 0.16, "color": "#fff", "width": 1 },
+        { "at": 0, "type": "tone", "f0": 130, "f1": 70, "dur": 0.07, "wave": "triangle", "vol": 0.05 },
+        { "at": 0, "type": "noise", "dur": 0.03, "vol": 0.02 }
+      ]
+    },
+    "enerLandHard": {
+      "label": "エナー着地(どすん)",
+      "steps": [
+        { "at": 0, "type": "shake", "amp": 1.5 },
+        { "at": 0, "type": "particles", "count": 10, "speed": [30, 80], "angle": [-175, -5], "gravity": 80, "life": [0.3, 0.55], "size": [1, 3], "colors": ["@", "#fff", "#C9D3E6"], "radius": 5, "drag": 2 },
+        { "at": 0, "type": "ripple", "radius": 14, "dur": 0.22, "color": "#fff", "width": 1 },
+        { "at": 0.03, "type": "ripple", "radius": 20, "dur": 0.26, "color": "@" },
+        { "at": 0, "type": "tone", "f0": 110, "f1": 50, "dur": 0.1, "wave": "triangle", "vol": 0.07 },
+        { "at": 0, "type": "noise", "dur": 0.05, "vol": 0.04 }
       ]
     },
     "blockMerge": {
