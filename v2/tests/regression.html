@@ -219,6 +219,15 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const n30 = runN3(H0), n31 = runN3(H1); V.N3 = { off: n30, on: n31 }; const okN3 = (o) => o.sameSession > 0 && o.nextSession > 0 && o.undoOnly > 0;
       add('N3 「なおす」: 編集→もどす→おなじ編集、前の「なおす」の編集をもどして おなじ編集、もどすだけ でも、動きが 出る', okN3(n30) && okN3(n31), V.N3); }
 
+    // --- N4: 2つの編集を いちどに した とき、1つずつ じゅんばんに 動く(2つめの 演出も 見える)。配置は かわらず、終われば 消える ---
+    { const runN4 = (H) => { start(H, 1, 34); for (let i = 0; i < 120; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true);
+        const a = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } }), b = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'R' } });
+        const fb = JSON.stringify(G.front); H.g.setEdit(false); const F = G.editFx; const stages = F ? 1 + (F.queue ? F.queue.length : 0) : 0, firstView = !!(F && F.view); let seen = 0, prev = F, err = '';
+        try { for (let i = 0; i < 300 && G.editFx; i++) { H.step(DT); H.g.render(); if (G.editFx !== prev) { seen++; prev = G.editFx; } } } catch (e) { err = String(e); }
+        return { ok: a.ok && b.ok, stages, firstView, seen, same: fb === JSON.stringify(G.front), ended: !G.editFx, err }; };
+      const n40 = runN4(H0), n41 = runN4(H1); V.N4 = { off: n40, on: n41 }; const okN4 = (o) => o.ok && o.stages === 2 && o.firstView && o.seen >= 1 && o.same && o.ended && !o.err;
+      add('N4 2つの編集を いちどに した とき、1つずつ じゅんばんに 動く(1つめは「あとの姿」を見せ、2つめへ つづく)。配置は かわらず、終われば 消える', okN4(n40) && okN4(n41), V.N4); }
+
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
     { // G1: ステージ開始のながい停止(紹介画面)中の入力
