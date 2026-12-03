@@ -7,6 +7,7 @@
 (function () {
   'use strict';
   const g = window.__geko, G = g.G, input = g.input, DT = 1 / 60, STEP = 5;
+  window.__noEditFx = true; // 「なおす」を終えたときの動きのアニメ(時間を止める)は、ボットでは なしにする
   const clone = () => { const lv = G.level; G.level = null; let c; try { c = structuredClone(G); } finally { G.level = lv; } c.level = null; return { c, inp: Object.assign({}, input) }; };
   const restore = (s) => { const lv = G.level; const r = structuredClone(s.c); r.level = lv; Object.assign(G, r); Object.assign(input, s.inp); };
   const press = (a) => {

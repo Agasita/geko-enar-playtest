@@ -189,6 +189,15 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       V.L = { levels: Ln, differ: lBad, drawDiff: hl !== h1, err };
       add('L しあげレイヤー(?look=1): 演出ONと ロジックが一致(' + Ln + 'ステージ×300フレーム)し、絵だけが かわる(描画エラーなし)', lOk && !err && hl !== h1, V.L); HL.f.remove(); }
 
+    // --- N: 「なおす」を 終えたとき、ブロックが もとの いちから うごく アニメ(見た目だけ)。ブロックの 配置は かわらず、時間が たてば おわる ---
+    { const runN = (H) => { start(H, 1, 21); for (let i = 0; i < 120; i++) H.step(DT); H.g.setEdit(true); const G = H.g.G; const r = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } }); const fb = JSON.stringify(G.front);
+        H.g.setEdit(false); const F = G.editFx; const info = { ok: r.ok, moves: F ? F.moves.length : 0, hit: G.hitstop > 0, hidden: F ? F.hide.size : 0 }; let err = '';
+        try { for (let i = 0; i < 90; i++) { H.step(DT); H.g.render(); } } catch (e) { err = String(e); }
+        return { info, same: fb === JSON.stringify(G.front), ended: !G.editFx, err }; };
+      const n0 = runN(H0), n1 = runN(H1); V.N = { off: n0, on: n1 };
+      const okN = (n) => n.info.ok && n.info.moves > 0 && n.info.hit && n.info.hidden > 0 && n.same && n.ended && !n.err;
+      add('N 「なおす」を おえると、ブロックが もとの いちから うごく アニメ(演出ON/OFFどちらでも): 配置は かわらず、時間が たてば おわる', okN(n0) && okN(n1), V.N); }
+
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
     { // G1: ステージ開始のながい停止(紹介画面)中の入力
