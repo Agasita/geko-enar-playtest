@@ -183,7 +183,7 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
     // --- L: しあげレイヤー(?look=1)。ONでも ロジックは OFF と一致し、絵だけが かわる(描画でエラーが出ない) ---
     { const HL = await boot(true, 'look=1'); let lOk = true; const lBad = [], Ln = Math.min(12, H0.g.LEVELS.length);
       for (let i = 0; i < Ln; i++) { start(H1, i, 99 + i); const a = djb(scripted(H1, 300).seq.join(String.fromCharCode(10))); start(HL, i, 99 + i); const b = djb(scripted(HL, 300).seq.join(String.fromCharCode(10))); if (a !== b) { lOk = false; lBad.push(H0.g.LEVELS[i].id); } }
-      const px = (H) => { H.g.render(); const c = H.w.document.querySelector('canvas'); return djb(c.toDataURL()); };
+      const px = (H) => { H.g.render(); const c = H.w.document.querySelector('#cv'); return djb(c.toDataURL()); };
       start(H1, 0, 5); start(HL, 0, 5); for (let i = 0; i < 120; i++) { H1.step(DT); HL.step(DT); }
       let err = ''; let hl = '', h1 = ''; try { hl = px(HL); h1 = px(H1); } catch (e) { err = String(e); }
       V.L = { levels: Ln, differ: lBad, drawDiff: hl !== h1, err };
