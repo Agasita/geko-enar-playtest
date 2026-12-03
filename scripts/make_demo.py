@@ -34,6 +34,7 @@ def build_html(standalone=False, base_url='https://agasita.github.io/geko-enar-p
     for bid in ('btn-guide', 'btn-opening', 'btn-opts'):
         t = t.replace('<button id="%s" class="ghost">' % bid, '<button id="%s" class="ghost" style="display:none">' % bid, 1)
     t = re.sub(r'\s*<a class="oldlink".*?</a>', '', t, count=1, flags=re.S)  # 旧バージョンへの リンク
+    t = re.sub(r'\s*<a class="oldlink" id="lnk-studio".*?</a>', '', t, count=1, flags=re.S)  # Effect Studio への リンク(開発用)
     t = t.replace('<h2>ステージ選択</h2>', '<h2>ステージ選択（体験版）</h2>', 1)
     return t
 
