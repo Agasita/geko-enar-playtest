@@ -2380,7 +2380,7 @@
   // ウィンドウ全からだ(リボン・シート・ペイン)を、がめんにあわせて拡大する。シートは、いつも320×180(マス目の世界)。
   function fit() {
     const wrap = $('#stage'), vw = wrap.clientWidth, vh = wrap.clientHeight, portrait = vw < vh;
-    const RH = portrait ? (window.UISKIN ? 70 : 48) : 15, // ドットUIは 文字が 大きいので、縦向きは ボタンを 2だんに ならべる(リボンを 高く)
+    const RH = portrait ? (window.UISKIN ? 78 : 48) : 15, // ドットUIは 文字が 大きいので、縦向きは ボタンを 2だんに ならべる(リボンを 高く)
  LPW = portrait ? 0 : 48, PW = portrait ? 0 : 80; let LW = LPW + W + PW, LH = RH + H;
     let s = Math.min(vw / LW, vh / (portrait ? RH + H + 90 : LH)); if (s >= 2) s = Math.floor(s); // せいすうばいに、ぴったりいれる
     let ph = 100;
