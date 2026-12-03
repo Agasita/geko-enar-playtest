@@ -170,10 +170,11 @@
   if (FXON) FX.bind({
     hitstop(s) { G.hitstop = Math.max(G.hitstop, s); }, // 唯一、ゲーム時間を止める演出。FX.config.allowHitstop で ひとまとめに 無効にできる
     tone(f0, f1, d, w, v, pv) { const j = 1 + (vr() - .5) * 2 * pv; tone(f0 * j, f1 * j, d, w, v, true); }, noise(d, v) { noise(d, v); },
+    isBlock(tx, ty) { return !!G.level && inb(tx, ty) && G.front[ty][tx] !== 0; }, // 読むだけ(セルの波が ブロックだけを ひからせる)
   });
   // Effect Studio で「ブラウザに保存」し、「ゲームで使う」を ONにしていれば、その内容を ゲームでも つかう(コードを さわらずに 調整できる)。足りない演出は 初期のもので おぎなう
   if (FXON && !/[?&]fxdef=1/.test(location.search)) { try { if (localStorage.getItem('fx_studio_use') === '1') { const d = JSON.parse(localStorage.getItem('fx_studio_data') || 'null'), B = window.FX_DATA; if (d && d.presets && B) FX.load({ events: Object.assign({}, B.events, d.events), presets: Object.assign({}, B.presets, d.presets) }); } } catch (e) { /* 読めなければ 初期のまま */ } }
-  const fxEmit = (ev, x, y, color, legacy) => { if (FXON) FX.emit(ev, { x, y, color }); else legacy(); }; // FXが 有効なら プリセットで、無効なら これまでの 演出
+  const fxEmit = (ev, x, y, color, legacy, opt) => { if (FXON) FX.emit(ev, { x, y, color }, opt); else legacy(); }; // FXが 有効なら プリセットで、無効なら これまでの 演出
 
   // ===== 保存 =====
   const DEMO = window.DEMO || null; // 体験版(demo/index.html): ステージを しぼり、ステージ作成・テストは なし
@@ -449,7 +450,7 @@
       if (p.ground) { const fy = Math.floor((p.y + p.h + 1) / T); for (let tx = Math.floor(p.x / T); tx <= Math.floor((p.x + p.w - 1) / T); tx++) if (isFragile(tx, fy) && G.lock[fy][tx] !== LOCK_ID.PLAYER) { const k = tx + ',' + fy; stand.add(k); G.crumb[k] = (G.crumb[k] || 0) + dt; if (G.crumb[k] > .45) { breakCrack(tx, fy); delete G.crumb[k]; } } }
       for (const k of Object.keys(G.crumb)) if (!stand.has(k)) { G.crumb[k] -= dt; if (G.crumb[k] <= 0) delete G.crumb[k]; }
     }
-    if (p.ground && !p.wasGround) { p.squash = .3; const hard = Math.min(1, Math.max(0, (p.impact || 0) - 120) / 280); fxEmit(hard > .6 ? 'ener.landHard' : hard > .15 ? 'ener.land' : 'ener.landSoft', p.x + 5, p.y + 15, '#E4ECF8', () => { SFX.land(); spawnDust(p.x + 5, p.y + 14, 4 + Math.round(hard * 6), 28 + hard * 30); if (hard > .6) G.shake = Math.max(G.shake, 1.5); }); }
+    if (p.ground && !p.wasGround) { p.squash = .3; const hard = Math.min(1, Math.max(0, (p.impact || 0) - 120) / 280); fxEmit('ener.land', p.x + 5, p.y + 15, '#E4ECF8', () => { SFX.land(); spawnDust(p.x + 5, p.y + 14, 4 + Math.round(hard * 6), 28 + hard * 30); if (hard > .6) G.shake = Math.max(G.shake, 1.5); }, { power: hard }); }
     // みどりのブロック=ばね
     if (p.ground && p.vy >= 0 && G.lifts.some(L => L.col === 3 && onLift(L))) { p.vy = -TU.BOUNCE; p.hover = TU.HOVER_T; p.free = true; p.ground = false; p.coyote = 0; p.squash = -.4; SFX.bounce(); spawnParts(p.x + 5, p.y + 14, 8, '#8FD18A', 40); }
     if (p.ground && p.vy >= 0) {
@@ -1481,12 +1482,6 @@
     drawLiftRails(cx, cy);
     for (const s of G.switches) drawSwitch(s, cx, cy);
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { const t = G.front[ty][tx]; if (t) drawTile(t, tx * T - cx, ty * T - cy, tx, ty); }
-    if (FXON && G.cleared && G.flag && FX.config.enabled) { // 演出だけ: ゴールから、ブロックが ひとつずつ ひかる波(セルの連鎖発光)
-      const gx = Math.floor((G.flag.x + G.flag.w / 2) / T), gy = Math.floor((G.flag.y + G.flag.h / 2) / T), sp = 20, dur = .65, I = Math.min(1, FX.config.intensity);
-      ctx.fillStyle = '#FFE27A';
-      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { if (!G.front[ty][tx]) continue; const age = G.clearT - Math.hypot(tx - gx, ty - gy) / sp; if (age > 0 && age < dur) { const k = 1 - age / dur; ctx.globalAlpha = k * k * .6 * I; ctx.fillRect(tx * T - cx, ty * T - cy, T, T); } }
-      ctx.globalAlpha = 1;
-    }
     drawLifts(cx, cy); drawDoors(cx, cy);
     // かくしたぎょう・れつは、てんせんで示す
     ctx.fillStyle = 'rgba(255,255,255,.55)';
@@ -1550,7 +1545,7 @@
     let name = 'idle';
     if (p.stun > 0) name = 'hurt'; else if (p.hovering) name = fr(22); else if (!p.ground) name = p.vy < -40 ? fr(18) : fr(12); else if (Math.abs(p.vx) > 25) name = fr(13);
     const bob = p.ground && Math.abs(p.vx) <= 25 ? Math.round(Math.sin(G.t * 4) * 1) : 0;
-    const im = enerImg(name, p.face < 0), iw = IW(im), ih = IH(im), sq = p.dead ? 0 : (p.squash || 0);
+    const im = enerImg(name, p.face < 0), iw = IW(im), ih = IH(im), sq = p.dead ? 0 : (p.squash || 0) + (FXON ? FX.squash : 0);
     const sw = Math.round(iw * (1 + sq * .45)), sh = Math.round(ih * (1 - sq * .45)); // つぶれる(着地)・のびる(ジャンプ)。足もとをそろえて 描く
     const ex = Math.round(p.x - 3 - cx) - ((sw - iw) >> 1), ey = Math.round(p.y - 1 - cy) + bob + (ih - sh);
     if (sw === iw && sh === ih) ctx.drawImage(im, ex, ey); else ctx.drawImage(im, ex, ey, sw, sh);
@@ -1706,7 +1701,7 @@
     drawWorld();
     if (G.fog) drawFog(); if (zm) ctx.restore(); }
     if (EXCEL) GFXX.frame(ctx, G, G.level, W, H);
-    if (FXON && G.cleared && FX.config.enabled) { ctx.fillStyle = 'rgba(255,205,110,' + (Math.min(.13, G.clearT * .22) * Math.min(1, FX.config.intensity)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); } // 演出だけ: クリアで、画面が ほんのり あたたかい いろに
+    if (FXON && FX.tintA > .002) { ctx.globalAlpha = Math.min(.4, FX.tintA); ctx.fillStyle = FX.tintCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } // 演出の色あい(クリアで ほんのり など)
     const fl = Math.max(G.flash, FXON ? FX.flash : 0); if (fl > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, fl * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
     if (G.edit.on) { drawEditOverlay(); drawSplitMark(); UI.helpText(); }
     if (G.xpl && G.xpl.on) drawXplOverlay();
@@ -2524,9 +2519,9 @@
     else window.__fxlab = Object.assign({
       legacy() {},
       load(d) { FX.reset(); FX.load(d); }, cfg: FX.config,
-      play(name, ox, oy) { const p = lab(); FX.reset(); FX.play(name, { x: p.x + (ox || 0), y: p.y + (oy || 0), color: '#B07A4F' }); },
-      clear() { // ほんもののクリアと おなじ見た目(記録は のこさない)
-        G.cleared = true; G.clearT = 0; G.confT = 0; FX.reset(); FX.emit('stage.clear', { x: G.flag.x + G.flag.w / 2, y: G.flag.y + 6, color: '#F5C842' }); spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36); G.flash = Math.max(G.flash, .18); },
+      play(name, ox, oy, opt) { const p = lab(); FX.reset(); FX.play(name, { x: p.x + (ox || 0), y: p.y + (oy || 0), color: '#B07A4F' }, opt); },
+      clear(name) { // ほんもののクリアと おなじ見た目(記録は のこさない)。name = ためす プリセット
+        G.cleared = true; G.clearT = 0; G.confT = 0; FX.reset(); const at = { x: G.flag.x + G.flag.w / 2, y: G.flag.y + 6, color: '#F5C842' }; if (name) FX.play(name, at); else FX.emit('stage.clear', at); spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36); G.flash = Math.max(G.flash, .18); },
     }, common);
   }
   { // ?test=ID : ステージさくせいページからのテストプレイ
