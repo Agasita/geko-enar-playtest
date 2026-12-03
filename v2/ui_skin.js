@@ -154,7 +154,7 @@
   }
   const colorOf = (el) => getComputedStyle(el).color; // いま その文字に 効いている 色(おした・えらんだで かわっても おいかける)
   // 大きい見出しは 2倍・3倍に(もとの文字の 大きさから きめる)
-  const zOf = (el) => { const fs = parseFloat(getComputedStyle(el).fontSize) || 14, base = GH * (fdDev() / dpr()); return Math.max(1, Math.min(4, Math.round(fs / base))); };
+  const zOf = (el) => { if (el.closest('#screen-title button')) return 1; const fs = parseFloat(getComputedStyle(el).fontSize) || 14, base = GH * (fdDev() / dpr()); return Math.max(1, Math.min(4, Math.round(fs / base))); };
   const NOWRAP = 'button,.rb-group,#ribbon,.bd,.rk,.ck,.keys,.mi,.chip';
   function availW(el) { let e = el; while (e && !e.clientWidth) e = e.parentElement; if (!e) return 300; const cs = getComputedStyle(e); return Math.max(40, e.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)); }
   function fill(wr, parent) { // 文字列の ラッパーを つくりなおす(おりかえしも)
@@ -198,6 +198,8 @@
   }
   R('body.px .screen button.ghost,body.px .screen button.big', 'height:auto!important;min-height:calc(var(--s)*17px)!important;padding:calc(var(--s)*2px) calc(var(--s)*5px)!important;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;margin-bottom:' + s2 + ';touch-action:manipulation;');
   R('body.px .screen button.big', 'padding:calc(var(--s)*3px) calc(var(--s)*8px)!important;min-height:calc(var(--s)*22px)!important;');
+  // タイトル画面のボタンは ぜんぶ おなじ大きさ(はば・高さ・文字の大きさ)
+  R('body.px #screen-title button', 'width:calc(var(--s)*186px);max-width:calc(100vw - 32px);min-height:calc(var(--s)*20px)!important;padding:calc(var(--s)*2px)!important;');
   R('body.px .lv', raised(PNL, 1) + 'padding:calc(var(--s)*1px)!important;margin-bottom:' + s2 + ';');
   R('body.px .lv:active', raised(PNLP) + '');
   R('body.px .bd,body.px .rk', 'border-radius:0!important;outline:' + s1 + ' solid ' + S.O + ';outline-offset:0;');
