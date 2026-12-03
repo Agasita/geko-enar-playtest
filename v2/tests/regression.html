@@ -30,8 +30,8 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
   const djb = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(16); };
 
   // ---- ゲームを iframe で ひらく(演出ONは ?fx=1) ----
-  async function boot(fx) {
-    const f = document.createElement('iframe'); f.src = '../index.html?' + (fx ? 'fx=1&fxdef=1&' : '') + 'cb=' + Date.now() + Math.floor(Math.random() * 1e6); document.body.append(f);
+  async function boot(fx, extra) {
+    const f = document.createElement('iframe'); f.src = '../index.html?' + (fx ? 'fx=1&fxdef=1&' : '') + (extra ? extra + '&' : '') + 'cb=' + Date.now() + Math.floor(Math.random() * 1e6); document.body.append(f);
     await new Promise(r => { f.onload = r; });
     for (let i = 0; i < 50 && !(f.contentWindow.__geko); i++) await sleep(100);
     const w = f.contentWindow, g = w.__geko;
@@ -179,6 +179,15 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       for (const k of byEv['stage.clear'] || []) { const r = withPreset('stage.clear', k, () => clr(H1)); const ok = r.h === c0.h && r.ev === 1 && r.at === c0.at; vr.clear[k] = ok; if (!ok) { vOk = false; vBad.push(k); } }
       for (const k of byEv['ener.land'] || []) { let ok = true; for (let i = 0; i < 3; i++) { start(H0, i, 99 + i); const a = djb(scripted(H0, 300).seq.join(String.fromCharCode(10))); const b = withPreset('ener.land', k, () => { start(H1, i, 99 + i); return djb(scripted(H1, 300).seq.join(String.fromCharCode(10))); }); if (a !== b) ok = false; } vr.land[k] = ok; if (!ok) { vOk = false; vBad.push(k); } }
       V.V = vr; add('V 演出バリエーション(結合・着地・クリア、全プリセット): どれを ONにしても ロジックは OFFと完全一致(結合・クリアは イベント1回)', vOk && (byEv['block.merge'] || []).length >= 3 && (byEv['ener.land'] || []).length >= 3 && (byEv['stage.clear'] || []).length >= 3, vOk ? vr : { bad: vBad }); }
+
+    // --- L: しあげレイヤー(?look=1)。ONでも ロジックは OFF と一致し、絵だけが かわる(描画でエラーが出ない) ---
+    { const HL = await boot(true, 'look=1'); let lOk = true; const lBad = [], Ln = Math.min(12, H0.g.LEVELS.length);
+      for (let i = 0; i < Ln; i++) { start(H1, i, 99 + i); const a = djb(scripted(H1, 300).seq.join(String.fromCharCode(10))); start(HL, i, 99 + i); const b = djb(scripted(HL, 300).seq.join(String.fromCharCode(10))); if (a !== b) { lOk = false; lBad.push(H0.g.LEVELS[i].id); } }
+      const px = (H) => { H.g.render(); const c = H.w.document.querySelector('canvas'); return djb(c.toDataURL()); };
+      start(H1, 0, 5); start(HL, 0, 5); for (let i = 0; i < 120; i++) { H1.step(DT); HL.step(DT); }
+      let err = ''; let hl = '', h1 = ''; try { hl = px(HL); h1 = px(H1); } catch (e) { err = String(e); }
+      V.L = { levels: Ln, differ: lBad, drawDiff: hl !== h1, err };
+      add('L しあげレイヤー(?look=1): 演出ONと ロジックが一致(' + Ln + 'ステージ×300フレーム)し、絵だけが かわる(描画エラーなし)', lOk && !err && hl !== h1, V.L); HL.f.remove(); }
 
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
