@@ -2503,17 +2503,29 @@
   if (/[?&]preview=1/.test(location.search)) { // せっていの プレビュー用(iframe): 1-1を しずかに 1枚だけ見せる。さわれない・音なし・保存なし
     muted = true; document.body.style.pointerEvents = 'none'; document.body.classList.add('is-preview'); UI.start(0); G.paused = true; setInterval(render, 250); // 絵の よみこみが おわるまで 何度か かきなおす
   }
-  if (/[?&]fxlab=1/.test(location.search) && FXON) { // Effect Studio の「ゲームで試す」用: じっさいの 1-1 で、演出だけ ためす。BGMなし・紹介なし・記録なし
+  if (/[?&]fxlab=1/.test(location.search)) { // Effect Studio の「ゲームで試す」用: じっさいの 1-1 で、演出だけ ためす。BGMなし・紹介なし・記録なし
     bgmOff = true; UI.start(0); G.hitstop = 0; introUntil = 0;
     const lab = () => ({ x: G.p.x + 5, y: G.p.y + 15 });
-    window.__fxlab = {
+    const common = {
+      retry() { G.cleared = false; loadLevel(0); G.hitstop = 0; },
+      jumpToGoal() { G.p.x = G.flag.x - 40; G.p.y = G.flag.y; G.cam.x = Math.max(0, G.p.x - 100); },
+    };
+    if (!FXON) window.__fxlab = Object.assign({ // 「これまでの演出」(?fx=1 なし)側。Studio の くらべる で つかう
+      cfg: {}, load() {}, play() {}, clear() { this.legacy('stage.clear'); },
+      legacy(ev) {
+        const p = lab();
+        if (ev === 'block.break') { SFX.hit(); spawnParts(p.x + 24, p.y - 8, 8, '#B07A4F', 70); G.shake = 3; }
+        else if (/^ener\.land/.test(ev)) { SFX.land(); spawnDust(p.x, p.y - 1, ev === 'ener.landHard' ? 10 : ev === 'ener.land' ? 6 : 4, ev === 'ener.landHard' ? 58 : 40); if (ev === 'ener.landHard') G.shake = Math.max(G.shake, 1.5); }
+        else if (ev === 'stage.clear') { G.cleared = true; G.clearT = 0; G.confT = 0; spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36); spawnRing(G.flag.x + G.flag.w / 2, G.flag.y + 6, 16, 80, '#F5C842'); G.flash = Math.max(G.flash, .18); SFX.win(); }
+      },
+    }, common);
+    else window.__fxlab = Object.assign({
+      legacy() {},
       load(d) { FX.reset(); FX.load(d); }, cfg: FX.config,
       play(name, ox, oy) { const p = lab(); FX.reset(); FX.play(name, { x: p.x + (ox || 0), y: p.y + (oy || 0), color: '#B07A4F' }); },
       clear() { // ほんもののクリアと おなじ見た目(記録は のこさない)
         G.cleared = true; G.clearT = 0; G.confT = 0; FX.reset(); FX.emit('stage.clear', { x: G.flag.x + G.flag.w / 2, y: G.flag.y + 6, color: '#F5C842' }); spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36); G.flash = Math.max(G.flash, .18); },
-      retry() { G.cleared = false; loadLevel(0); G.hitstop = 0; },
-      jumpToGoal() { G.p.x = G.flag.x - 40; G.p.y = G.flag.y; G.cam.x = Math.max(0, G.p.x - 100); },
-    };
+    }, common);
   }
   { // ?test=ID : ステージさくせいページからのテストプレイ
     const m = DEMO ? null : /[?&]test=([^&]+)/.exec(location.search);

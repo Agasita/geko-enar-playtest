@@ -65,7 +65,11 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
         <button id="lab-retry">やりなおす</button>
         <span class="hint">音を出すには、下の ゲーム画面を 1回 タップ。左右キーと Z/Space で エナーを うごかせます（着地の演出も その場で）</span>
       </div>
-      <iframe id="lab" title="ゲームで試す" style="width:100%;max-width:420px;height:640px;border:1px solid var(--ln);border-radius:6px;background:#fff"></iframe>
+      <div class="row"><label><input type="checkbox" id="lab-cmp"> ならべて くらべる（左: これまでの演出 / 右: 新しい演出）</label></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
+        <div id="lab2w" style="display:none"><div class="hint">これまでの演出（Studioの編集は 反映されない）</div><iframe id="lab2" title="これまで" style="width:100%;max-width:420px;height:640px;border:1px solid var(--ln);border-radius:6px;background:#fff"></iframe></div>
+        <div><div class="hint" id="lab1cap">新しい演出（編集中の内容）</div><iframe id="lab" title="ゲームで試す" style="width:100%;max-width:420px;height:640px;border:1px solid var(--ln);border-radius:6px;background:#fff"></iframe></div>
+      </div>
     </div>
     <div class="panel" style="margin-top:14px">
       <b>JSON（プリセット全体）</b>
@@ -183,16 +187,20 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   function setMsg(t, ok) { const m = $('#jmsg'); m.textContent = t; m.style.color = ok === false ? '#ff9b9b' : '#9BD28A'; }
 
   $('#play').onclick = () => { audio(); fire(); };
-  // ---- ゲームで試す: ゲーム本体(?fx=1&fxlab=1)を iframe で ひらき、いまの編集内容を そのまま 流しこむ ----
-  const labEl = $('#lab'); let labOpened = false;
-  const labApi = () => { try { return labEl.contentWindow.__fxlab || null; } catch (e) { return null; } };
+  // ---- ゲームで試す: ゲーム本体(?fx=1&fxlab=1)を iframe で ひらき、いまの編集内容を そのまま 流しこむ。くらべる = これまでの演出(?fx=1 なし)を となりに ならべる ----
+  const labEl = $('#lab'), lab2El = $('#lab2'); let labOpened = false, lab2Opened = false;
+  const apiOf = (el) => { try { return el.contentWindow.__fxlab || null; } catch (e) { return null; } };
   function labOpen() { if (!labOpened) { labOpened = true; labEl.src = 'index.html?fx=1&fxdef=1&fxlab=1'; } }
-  function labSend(fn) { labOpen(); let n = 0; const go = () => { const a = labApi(); if (a) { a.cfg.enabled = FX.config.enabled; a.cfg.intensity = FX.config.intensity; a.load(JSON.parse(JSON.stringify(data))); fn(a); } else if (n++ < 40) setTimeout(go, 250); else setMsg('ゲーム画面を ひらけませんでした', false); }; go(); }
+  function lab2Open() { if (!lab2Opened) { lab2Opened = true; lab2El.src = 'index.html?fxdef=1&fxlab=1'; } }
+  const cmpOn = () => $('#lab-cmp').checked;
+  function whenReady(el, fn, tag) { let n = 0; const go = () => { const a = apiOf(el); if (a) { a.cfg.enabled = FX.config.enabled; a.cfg.intensity = FX.config.intensity; fn(a); } else if (n++ < 40) setTimeout(go, 250); else setMsg('ゲーム画面を ひらけませんでした', false); }; go(); }
+  function labSend(fn) { labOpen(); whenReady(labEl, a => { a.load(JSON.parse(JSON.stringify(data))); fn(a, false); }); if (cmpOn()) { lab2Open(); whenReady(lab2El, a => fn(a, true)); } }
   const isClear = () => [].concat(data.events['stage.clear'] || []).includes(cur);
-  $('#lab-play').onclick = () => labSend(a => { if (isClear()) a.clear(); else a.play(cur, 24, 0); });
+  const evOf = () => Object.keys(data.events).find(e => [].concat(data.events[e]).includes(cur)) || '';
+  $('#lab-play').onclick = () => labSend((a, legacy) => { if (legacy) { a.legacy(evOf()); return; } if (isClear()) a.clear(); else a.play(cur, 24, 0); });
   $('#lab-goal').onclick = () => labSend(a => a.jumpToGoal());
   $('#lab-retry').onclick = () => labSend(a => a.retry());
-  new IntersectionObserver((e) => { if (e[0].isIntersecting) labOpen(); }).observe(labEl);
+  $('#lab-cmp').onchange = () => { $('#lab2w').style.display = cmpOn() ? '' : 'none'; $('#lab1cap').textContent = cmpOn() ? '新しい演出（編集中の内容）' : '新しい演出（編集中の内容）'; if (cmpOn()) lab2Open(); };  new IntersectionObserver((e) => { if (e[0].isIntersecting) labOpen(); }).observe(labEl);
   cv.onclick = (e) => { audio(); const r = cv.getBoundingClientRect(); fire((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); };
   $('#on').onchange = () => { FX.config.enabled = $('#on').checked; };
   $('#int').oninput = () => { FX.config.intensity = parseFloat($('#int').value); $('#intv').textContent = FX.config.intensity.toFixed(2); };
