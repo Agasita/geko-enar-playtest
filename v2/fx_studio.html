@@ -58,6 +58,16 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
       <div id="bar"></div>
     </div>
     <div class="panel" style="margin-top:14px">
+      <b>ゲームで試す（本物のブロック・エナー・背景）</b>
+      <div class="row">
+        <button class="pri" id="lab-play">▶ いまの演出を ゲームで再生</button>
+        <button id="lab-goal">ゴールの近くへ</button>
+        <button id="lab-retry">やりなおす</button>
+        <span class="hint">音を出すには、下の ゲーム画面を 1回 タップ。左右キーと Z/Space で エナーを うごかせます（着地の演出も その場で）</span>
+      </div>
+      <iframe id="lab" title="ゲームで試す" style="width:100%;max-width:420px;height:640px;border:1px solid var(--ln);border-radius:6px;background:#fff"></iframe>
+    </div>
+    <div class="panel" style="margin-top:14px">
       <b>JSON（プリセット全体）</b>
       <div class="row">
         <button id="apply">この JSON を適用</button>
@@ -173,6 +183,16 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   function setMsg(t, ok) { const m = $('#jmsg'); m.textContent = t; m.style.color = ok === false ? '#ff9b9b' : '#9BD28A'; }
 
   $('#play').onclick = () => { audio(); fire(); };
+  // ---- ゲームで試す: ゲーム本体(?fx=1&fxlab=1)を iframe で ひらき、いまの編集内容を そのまま 流しこむ ----
+  const labEl = $('#lab'); let labOpened = false;
+  const labApi = () => { try { return labEl.contentWindow.__fxlab || null; } catch (e) { return null; } };
+  function labOpen() { if (!labOpened) { labOpened = true; labEl.src = 'index.html?fx=1&fxdef=1&fxlab=1'; } }
+  function labSend(fn) { labOpen(); let n = 0; const go = () => { const a = labApi(); if (a) { a.cfg.enabled = FX.config.enabled; a.cfg.intensity = FX.config.intensity; a.load(JSON.parse(JSON.stringify(data))); fn(a); } else if (n++ < 40) setTimeout(go, 250); else setMsg('ゲーム画面を ひらけませんでした', false); }; go(); }
+  const isClear = () => [].concat(data.events['stage.clear'] || []).includes(cur);
+  $('#lab-play').onclick = () => labSend(a => { if (isClear()) a.clear(); else a.play(cur, 24, 0); });
+  $('#lab-goal').onclick = () => labSend(a => a.jumpToGoal());
+  $('#lab-retry').onclick = () => labSend(a => a.retry());
+  new IntersectionObserver((e) => { if (e[0].isIntersecting) labOpen(); }).observe(labEl);
   cv.onclick = (e) => { audio(); const r = cv.getBoundingClientRect(); fire((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); };
   $('#on').onchange = () => { FX.config.enabled = $('#on').checked; };
   $('#int').oninput = () => { FX.config.intensity = parseFloat($('#int').value); $('#intv').textContent = FX.config.intensity.toFixed(2); };
