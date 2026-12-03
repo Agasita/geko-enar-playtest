@@ -167,6 +167,9 @@
 
   // ===== 演出モジュール(fx/fx_core.js)との つなぎ。?fx=1 のときだけ 有効(PoC)。ゲームの判定には さわらず、見た目・音だけを 出す =====
   const FXON = !!window.FX && /[?&]fx=1/.test(location.search);
+  // ===== しあげレイヤー(look.js)。?look=1 のときだけ。影・光・きらめき(見た目だけ。判定・乱数・時間には さわらない) =====
+  const LOOKON = !!window.LOOK && /[?&]look=1/.test(location.search);
+  if (LOOKON) { try { $('#cv').style.filter = 'saturate(1.16) contrast(1.05)'; } catch (e) { /* ignore */ } } // 色を ほんの少し あざやかに(GPUの フィルター。ゲームの絵の データは かえない)
   if (FXON) FX.bind({
     hitstop(s) { G.hitstop = Math.max(G.hitstop, s); }, // 唯一、ゲーム時間を止める演出。FX.config.allowHitstop で ひとまとめに 無効にできる
     tone(f0, f1, d, w, v, pv) { const j = 1 + (vr() - .5) * 2 * pv; tone(f0 * j, f1 * j, d, w, v, true); }, noise(d, v) { noise(d, v); },
@@ -1309,7 +1312,7 @@
   function drawBlock(t, c, x, y, topOpen, botOpen, alpha, seed) {
     const k = COLORS[c] || COLORS[0];
     if (alpha !== undefined) ctx.globalAlpha = alpha;
-    if (TILES) { ctx.drawImage(TILES.block(t === TL.GLASSED ? TL.STONE : t, c, topOpen, botOpen, seed === undefined ? 0 : seed), x, y); if (t === TL.GLASSED) { glassMark(x, y); if (G.level) glassShine(x, y, T, T, true); } else if (c === 5 && G.level) glassShine(x, y, T, T); ctx.globalAlpha = 1; return; }
+    if (TILES) { ctx.drawImage(TILES.block(t === TL.GLASSED ? TL.STONE : t, c, topOpen, botOpen, seed === undefined ? 0 : seed), x, y); if (LOOKON && G.level && alpha === undefined) LOOK.rim(ctx, x, y, T, topOpen, botOpen); if (t === TL.GLASSED) { glassMark(x, y); if (G.level) glassShine(x, y, T, T, true); } else if (c === 5 && G.level) glassShine(x, y, T, T); ctx.globalAlpha = 1; return; }
     ctx.fillStyle = k.hex; ctx.fillRect(x, y, T, T);
     if (topOpen) { ctx.fillStyle = k.hi; ctx.fillRect(x, y, T, 2); }
     if (botOpen) { ctx.fillStyle = k.lo; ctx.fillRect(x, y + T - 3, T, 3); }
@@ -1480,6 +1483,7 @@
     const lv = G.level, cx = Math.round(G.cam.x + (G.sx || 0)), cy = Math.round(G.cam.y);
     const x0 = Math.max(0, Math.floor(cx / T)), x1 = Math.min(lv.w - 1, Math.floor((cx + W) / T)), y0 = Math.max(0, Math.floor(cy / T)), y1 = Math.min(lv.h - 1, Math.floor((cy + H) / T));
     drawLiftRails(cx, cy);
+    if (LOOKON && !G.edit.on) LOOK.blockShadows(ctx, G, T, cx, cy, x0, x1, y0, y1, (tx, ty) => inb(tx, ty) && G.front[ty][tx] !== 0 && (!isBlockT(G.front[ty][tx]) || blockVisible(tx, ty)));
     for (const s of G.switches) drawSwitch(s, cx, cy);
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { const t = G.front[ty][tx]; if (t) drawTile(t, tx * T - cx, ty * T - cy, tx, ty); }
     drawLifts(cx, cy); drawDoors(cx, cy);
@@ -1489,11 +1493,13 @@
     for (const tx of G.hideCol) for (let y = 0; y < H; y += 4) ctx.fillRect(tx * T - cx + 7, y, 2, 2);
     // チェックポイントとゴール
     for (const c of G.checks) { if (c.gone) continue; const x = c.x - cx, y = c.y - cy; ctx.fillStyle = '#5B6785'; ctx.fillRect(x + 7, y + 2, 2, 14); ctx.fillStyle = c.on ? '#F5C842' : '#93A0B8'; ctx.fillRect(x + 9, y + 2, 6, 4); }
+    if (LOOKON && !G.cleared) LOOK.goalGlow(ctx, G, G.flag.x - cx + 8, G.flag.y - cy + 16);
     drawGoal(G.flag.x - cx, G.flag.y - cy);
     // 取得物
     for (const k of G.pick) {
       if (k.gone || hiddenAt(Math.floor((k.x + 4) / T), Math.floor((k.y + 4) / T))) continue;
       const x = k.x - cx, y = k.y - cy + Math.round(Math.sin(G.t * 4 + k.x) * 1.5);
+      if (LOOKON && k.type === 'gem') LOOK.gemGlow(ctx, G, x + 4, y + 4, k.x * .13 + k.y * .07);
       if (k.type === 'gem') { if (EXCEL) drawShard(x + 4, y + 4, 10, true); else icon(GEM, x + 1, y + 1, '#4C9BE8', '#BFD8FF'); } else { const o = window.HD && window.HD.orb(); if (o) ctx.drawImage(o, Math.round(x + 4 - IW(o) / 2), Math.round(y + 4 - IH(o) / 2)); else icon(BOLT, x + 1, y + 1, '#F5C842'); }
     }
     // てき
@@ -1526,6 +1532,11 @@
     }
     for (const b of G.bullets) dotRect(b.x - cx, b.y - cy, 4, 4, '#E8563F');
     // 主人公は丸めていないカメラ位置で描く(カメラと主人公を別々に丸めると、歩くたびに1pxずつ揺れてガクガクして見えるため)
+    if (LOOKON && !G.edit.on && !G.p.dead) { // エナーの 足もとの かげ(地面までの きょりで ちいさく うすく)
+      const p = G.p, tx = Math.floor((p.x + p.w / 2) / T); let gy = -1;
+      for (let ty = Math.max(0, Math.floor((p.y + p.h - 1) / T)); ty < Math.floor((p.y + p.h) / T) + 7; ty++) if (solidCell(tx, ty)) { gy = ty * T; break; }
+      if (gy >= 0) LOOK.contact(ctx, G, p.x + p.w / 2 - cx, gy - cy, Math.max(0, gy - (p.y + p.h)));
+    }
     drawPlayer(G.cam.x + (G.sx || 0), G.cam.y);
     for (const q of G.parts) dotRect(q.x - cx, q.y - cy, q.s || 2, q.s || 2, q.col);
     if (FXON) FX.draw(ctx, cx, cy);
@@ -1699,6 +1710,7 @@
     drawBackground();
     if (G.edit.on) { ctx.fillStyle = (EXCEL && GFXX.hasFar && GFXX.hasFar(G.level)) ? 'rgba(11,18,38,.4)' : 'rgba(11,18,38,.63)'; ctx.fillRect(0, 0, W, H); } // 編集中: 背景だけ暗く。ブロックや仕掛けは、明るいまま
     drawWorld();
+    if (LOOKON && !G.edit.on && G.mode === 'play') LOOK.light(ctx, G);
     if (G.fog) drawFog(); if (zm) ctx.restore(); }
     if (EXCEL) GFXX.frame(ctx, G, G.level, W, H);
     if (FXON && FX.tintA > .002) { ctx.globalAlpha = Math.min(.4, FX.tintA); ctx.fillStyle = FX.tintCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } // 演出の色あい(クリアで ほんのり など)

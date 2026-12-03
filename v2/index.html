@@ -150,7 +150,7 @@
 </div>
 <script>
 // まいかいあたらしいファイルを読み込む（スマホで古いキャッシュがのこらないように）。じゅんばんどおりに実ぎょうされる。
-(function () { var t = Date.now(); ['sprites.js', 'base_tile.js', 'levels.js'].concat(/[?&]uc=1/.test(location.search) ? ['levels_uc.js'] : []).concat(/[?&]pz=1/.test(location.search) ? ['levels_pz.js'] : []).concat(['gfx_snes.js', 'gfx_excel.js', 'gfx_enar32.js', 'gfx_mine.js', 'music_data.js', 'music.js', 'input.js', 'fx/fx_core.js', 'fx/fx_presets.js', 'game.js']).forEach(function (f) { document.write('<script src="' + f + '?t=' + t + '"><\/script>'); }); })();
+(function () { var t = Date.now(); ['sprites.js', 'base_tile.js', 'levels.js'].concat(/[?&]uc=1/.test(location.search) ? ['levels_uc.js'] : []).concat(/[?&]pz=1/.test(location.search) ? ['levels_pz.js'] : []).concat(['gfx_snes.js', 'gfx_excel.js', 'gfx_enar32.js', 'gfx_mine.js', 'music_data.js', 'music.js', 'input.js', 'fx/fx_core.js', 'fx/fx_presets.js', 'look.js', 'game.js']).forEach(function (f) { document.write('<script src="' + f + '?t=' + t + '"><\/script>'); }); })();
 </script>
 
 <div id="opt-prev" class="hide" role="dialog" aria-label="プレビュー"><iframe id="opt-prev-fr" title="せっていの プレビュー"></iframe><button id="opt-prev-close" class="big">プレビューを とじる</button></div>
@@ -166,6 +166,7 @@
     <div class="op-row"><b>画面の大きさ</b><span id="o-ts"></span><small>新しい見た目のとき。1マスの大きさ（px）</small></div>
     <div class="op-row"><b>ブロックの絵</b><span id="o-blk"></span><small>新しい見た目のとき。チェック＝320pxの絵に もどす</small></div>
     <div class="op-row"><b>演出</b><span id="o-fx"></span><small>「新しい演出」＝ブロックが壊れる・磁石がくっつく時の、粒・ゆれ・音（見た目と音だけ。ゲームの判定は かわらない）</small></div>
+    <div class="op-row"><b>しあげ</b><span id="o-look"></span><small>「あざやか」＝ブロックと エナーの かげ、さしこむ 光、ただよう ひかりの つぶ、かけらの かがやき（見た目だけ。ゲームの判定は かわらない）</small></div>
     <div class="op-row"><b>開発用</b><span id="o-dev"></span></div>
     <p id="o-now" class="op-now"></p>
     <div class="op-btns"><button id="o-prev-btn" class="ghost">プレビュー（いまの画面と おなじ大きさ）</button><button id="o-go" class="big">この設定で はじめる</button><button id="o-reset" class="ghost">ぜんぶ もどす</button><button id="o-close" class="ghost">とじる</button></div>
@@ -174,7 +175,7 @@
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); }, q = new URLSearchParams(location.search), KEY = 'geko-enar-opts';
-  var KEYS = ['uc', 'pz', 'ring', 'gfx', 'hero', 'ui', 'mine', 'ts', 'blocks', 'brown', 'steel', 'lava', 'ice', 'fx', 'dev'];
+  var KEYS = ['uc', 'pz', 'ring', 'gfx', 'hero', 'ui', 'mine', 'ts', 'blocks', 'brown', 'steel', 'lava', 'ice', 'fx', 'look', 'dev'];
   var cur = {}; KEYS.forEach(function (k) { if (q.has(k)) cur[k] = q.get(k); });
   var sel = {}; KEYS.forEach(function (k) { sel[k] = cur[k] || ''; });
   // 1つえらぶ(ラジオ) / チェック
@@ -195,6 +196,7 @@
     radios('#o-ts', 'ts', [['', 'ふつう（32）'], ['40', '40'], ['48', '48'], ['64', '大（64・おすすめ）'], ['80', 'さらに大（80）']]);
     checks('#o-blk', [['brown', '土', '320'], ['steel', '鋼', '320'], ['lava', 'マグマ', '320'], ['ice', '氷', '320']]);
     radios('#o-fx', 'fx', [['', 'いつもの'], ['1', '新しい演出（試作）']]);
+    radios('#o-look', 'look', [['', 'いつもの'], ['1', 'あざやか（試作）']]);
     var d = $('#o-dev'); d.innerHTML = ''; var l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!sel.dev; c.onchange = function () { sel.dev = c.checked ? '1' : ''; if (!c.checked && (sel.gfx === 'snes' || sel.gfx === 'classic')) sel.gfx = ''; build(); }; l.append(c, ' 調整パネル・開発用の見た目を出す（?dev=1）'); d.append(l);
     now();
   }
