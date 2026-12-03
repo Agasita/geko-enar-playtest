@@ -56,6 +56,8 @@
     return { u: 'url(' + cv.toDataURL() + ')', w, h };
   }
 
+  const FD = window.FONT_DOT; let GH = 14; // 文字の高さ(ドット): データの中で いちばん下まで インクがある行 + 1
+  if (FD) { let m = 0; for (const k in FD) { const e = FD[k], hd = Math.ceil(e[0] / 4); for (let y = 15; y >= 0; y--) if (parseInt(e[1].substr(y * hd, hd) || '0', 16)) { if (y > m) m = y; break; } } GH = m + 1; }
   const S = SKIN, s1 = 'calc(var(--s)*1px)', s3 = 'calc(var(--s)*3px)', s4 = 'calc(var(--s)*4px)', s2 = 'calc(var(--s)*2px)';
   const B = nine(S.btn), BP = nine(S.btnP), P = nine(S.pri), PP = nine(S.priP);
   const ic = (n, col) => icon(n, col || S.icon);
@@ -106,13 +108,13 @@
   // パネルの ほそかな ドットの もよう(2ドットの 市松)。紙のような ざらつき
   { const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d'); g.fillStyle = K === 'as' ? 'rgba(255,255,255,.045)' : 'rgba(0,0,0,.03)'; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1);
     R('body.px #lpane,body.px #pane,body.px #ribbon', 'background-image:url(' + c.toDataURL() + ')!important;background-size:calc(var(--s)*2px) calc(var(--s)*2px)!important;image-rendering:pixelated;'); }
-  R('body.px .rb-btn', 'padding:0 calc(var(--s)*1px)!important;letter-spacing:0!important;height:max(calc(var(--s)*17px),calc(var(--fd,1px)*13 + var(--s)*8px))!important;margin-bottom:' + s2 + ';display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;');
+  R('body.px .rb-btn', 'padding:0 calc(var(--s)*1px)!important;letter-spacing:0!important;height:max(calc(var(--s)*17px),calc(var(--fd,1px)*' + (GH + 1) + ' + var(--s)*8px))!important;margin-bottom:' + s2 + ';display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;');
   R('@media (orientation:portrait){body.px .rb-group.rb-right .rb-items', 'flex-wrap:wrap!important;gap:calc(var(--s)*2px) calc(var(--s)*3px)!important;}');
   R('@media (orientation:portrait){body.px .rb-btn', 'flex:1 1 28%!important;}');
-  R('body.px .lb', 'display:flex;align-items:center;justify-content:center;height:max(calc(var(--s)*18px),calc(var(--fd,1px)*13 + var(--s)*8px))!important;margin-bottom:' + s2 + ';white-space:nowrap;');
-  R('body.px #opts .chip', 'min-height:max(calc(var(--s)*15px),calc(var(--fd,1px)*13 + var(--s)*4px))!important;padding:0 calc(var(--s)*1px)!important;margin-bottom:' + s2 + ';outline:none!important;display:inline-flex;align-items:center;gap:calc(var(--s)*1px);');
-  R('body.px #tools button', 'min-height:max(calc(var(--s)*17px),calc(var(--fd,1px)*13 + var(--s)*8px))!important;margin-bottom:' + s2 + ';');
-  R('body.px #tabs button,body.px #editfoot button', 'min-height:max(calc(var(--s)*17px),calc(var(--fd,1px)*13 + var(--s)*8px))!important;margin-bottom:' + s2 + ';');
+  R('body.px .lb', 'display:flex;align-items:center;justify-content:center;height:max(calc(var(--s)*18px),calc(var(--fd,1px)*' + (GH + 1) + ' + var(--s)*8px))!important;margin-bottom:' + s2 + ';white-space:nowrap;');
+  R('body.px #opts .chip', 'min-height:max(calc(var(--s)*15px),calc(var(--fd,1px)*' + (GH + 1) + ' + var(--s)*4px))!important;padding:0 calc(var(--s)*1px)!important;margin-bottom:' + s2 + ';outline:none!important;display:inline-flex;align-items:center;gap:calc(var(--s)*1px);');
+  R('body.px #tools button', 'min-height:max(calc(var(--s)*17px),calc(var(--fd,1px)*' + (GH + 1) + ' + var(--s)*8px))!important;margin-bottom:' + s2 + ';');
+  R('body.px #tabs button,body.px #editfoot button', 'min-height:max(calc(var(--s)*17px),calc(var(--fd,1px)*' + (GH + 1) + ' + var(--s)*8px))!important;margin-bottom:' + s2 + ';');
   // 文字が ドットに できない(データに ない)ときの よびの フォント
   const PF = 'body.px #ribbon,body.px #lpane,body.px #pane,body.px #toast,body.px #ribbon *,body.px #lpane *,body.px #pane *';
   R(PF, "font-family:'DotGothic16',system-ui,sans-serif!important;font-weight:400!important;letter-spacing:0!important;font-synthesis:none;");
@@ -120,35 +122,47 @@
   R('body.px .rb-btn,body.px .lb,body.px #tools button,body.px #tabs button,body.px #editfoot button,body.px #ribbon b,body.px .rb-cap,body.px #pane #edithelp,body.px #pane #keyhelp', 'font-size:max(16px,round(down,calc(var(--s)*5.4px),16px))!important;');
   R('body.px #pane #edithelp', 'border:' + s1 + ' solid ' + S.O + '!important;background:' + S.note + '!important;color:#262626!important;box-shadow:' + s1 + ' ' + s1 + ' 0 ' + S.O + '!important;');
 
-  // ===== ドット文字: 前もって作った 16×16 のビットマップ(font_dot.js ← DotGothic16)。端末のフォントに よらず、いつも おなじ形。
-  //   文字の1ドット = --fd(ゲームの1ドットの 半分。画面の整数ピクセル)。小さくても ドットが ばらつかず くっきり =====
-  const FD = window.FONT_DOT, gl = {}; let gn = 0, gsheet = null;
-  function glyph(ch) { // {cls} を かえす(データに ない文字は null)
-    if (ch in gl) return gl[ch]; const e = FD && FD[ch]; if (!e) return (gl[ch] = null);
-    const w = e[0], h = 16, hd = Math.ceil(w / 4), rows = []; for (let y = 0; y < h; y++) rows.push(parseInt(e[1].substr(y * hd, hd) || '0', 16));
-    const mk = (col) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d'); q.fillStyle = col;
-      rows.forEach((r, y) => { for (let x = 0; x < w; x++) if ((r >> (w - 1 - x)) & 1) q.fillRect(x, y, 1, 1); }); return 'url(' + c.toDataURL() + ')'; };
-    const cls = 'pg' + (gn++);
-    if (!gsheet) { const el = document.createElement('style'); el.id = 'px-glyphs'; document.head.append(el); gsheet = el.sheet; }
-    gsheet.insertRule('.' + cls + '{width:calc(var(--fd,calc(var(--s)*.5px))*' + w + ');height:calc(var(--fd,calc(var(--s)*.5px))*' + h + ');--a:' + mk(S.ink) + ';--b:' + mk(S.priInk) + ';--c:' + mk(S.sub) + ';--d:' + mk('#262626') + '}', gsheet.cssRules.length);
-    return (gl[ch] = { cls });
+  // ===== ドット文字: 前もって作った 16×16 のビットマップ(font_dot.js ← DotGothic16)を、1つの文字列ごとに 1まいの canvas に まとめて かく。
+  //   画面の 整数ピクセル(--fd)で かくので、ドットが そろい、縦横の比も くずれない。端末のフォントには よらない =====
+  const grc = {};
+  function rowsOf(ch) { if (ch in grc) return grc[ch]; const e = FD && FD[ch]; if (!e) return (grc[ch] = null); const w = e[0], hd = Math.ceil(w / 4), rows = []; for (let y = 0; y < GH; y++) rows.push(parseInt(e[1].substr(y * hd, hd) || '0', 16)); return (grc[ch] = { w, rows }); }
+  const dpr = () => window.devicePixelRatio || 1;
+  const fdDev = () => Math.max(1, Math.round((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fd')) || .5) * dpr()));
+  function canvasOf(str, col, fd) { // 1行ぶん
+    const gs = []; let dots = 0; for (const ch of str) { const g = rowsOf(ch); if (!g) return null; gs.push(g); dots += g.w; }
+    const c = document.createElement('canvas'); c.className = 'pt'; c.width = Math.max(1, dots * fd); c.height = GH * fd; const q = c.getContext('2d'); q.fillStyle = col; let x0 = 0;
+    for (const g of gs) { g.rows.forEach((r, y) => { for (let x = 0; x < g.w; x++) if ((r >> (g.w - 1 - x)) & 1) q.fillRect((x0 + x) * fd, y * fd, fd, fd); }); x0 += g.w; }
+    c.style.width = (c.width / dpr()) + 'px'; c.style.height = (c.height / dpr()) + 'px'; c.dataset.dots = dots; return c;
   }
+  const colorOf = (el) => el.closest('#pane #edithelp') ? '#262626' : el.closest(PRI_SEL) ? S.priInk : el.closest('.rb-cap') ? S.sub : S.ink;
+  const PRI_SEL = PRI;
+  function fill(wr, parent) { // 文字列の ラッパーを つくりなおす(おりかえしも)
+    const str = wr.dataset.t, par = parent || wr.parentElement, col = colorOf(par), fd = fdDev(); wr.textContent = ''; wr.dataset.col = col; wr.dataset.fd = fd;
+    if (wr.classList.contains('blk')) { // 長い文: 幅に あわせて 行に わける
+      const maxCss = Math.max(40, (par.clientWidth || 200) - 8); let line = '', dots = 0; const lines = [];
+      for (const ch of str) { const g = rowsOf(ch); if (!g) continue; const wcss = g.w * fd / dpr(); if (dots + wcss > maxCss && line) { lines.push(line); line = ''; dots = 0; } line += ch; dots += wcss; } if (line) lines.push(line);
+      for (const ln of lines) { const c = canvasOf(ln, col, fd); if (c) wr.append(c); }
+    } else { const c = canvasOf(str, col, fd); if (c) wr.append(c); }
+  }
+  R('body.px .ptr', 'display:inline-flex;align-items:center;flex:none;vertical-align:middle;');
+  R('body.px .ptr.blk', 'display:block;');
+  R('body.px canvas.pt', 'display:inline-block;vertical-align:middle;image-rendering:pixelated;flex:none;');
+  R('body.px .ptr.blk canvas.pt', 'display:block;margin-bottom:' + s1 + ';');
   R('body.px .rb-btn .lbl,body.px .lb,body.px #tools button,body.px #tabs button,body.px #editfoot button,body.px #opts .chip', 'display:inline-flex;align-items:center;line-height:0;');
-  R('body.px .pc', 'display:inline-block;vertical-align:middle;background:no-repeat 0 0/100% 100%;image-rendering:pixelated;background-image:var(--a);margin-bottom:calc(var(--s)*1px);');
-  R(PRI.split(',').map((x) => x + ' .pc').join(','), 'background-image:var(--b);');
-  R('body.px .rb-cap .pc', 'background-image:var(--c);');
-  R('body.px #pane #edithelp .pc', 'background-image:var(--d);');
   R('body.px #pane #edithelp,body.px .rb-cap,body.px #pane #keyhelp', 'line-height:1!important;');
-  const SKIPP = '.hp,.sg,kbd,script,style,i.g';
+  const SKIPP = '.hp,.sg,kbd,script,style,i.g,.ptr';
   function pixelize() {
     if (!FD) return;
     const w = document.createTreeWalker(document.querySelector('#game') || document.body, NodeFilter.SHOW_TEXT), list = []; let n;
-    while ((n = w.nextNode())) { const par = n.parentElement; if (!par || !par.closest('#ribbon,#lpane,#pane') || par.closest(SKIPP) || par.classList.contains('pc')) continue; if (n.textContent.replace(/\s+/g, '') === '') continue; list.push(n); }
+    while ((n = w.nextNode())) { const par = n.parentElement; if (!par || !par.closest('#ribbon,#lpane,#pane') || par.closest(SKIPP)) continue; if (n.textContent.replace(/\s+/g, '') === '') continue; list.push(n); }
     for (const t of list) {
-      const par = t.parentElement, size = 10, str = t.textContent.replace(/\s+/g, ' '), fr = document.createDocumentFragment(); let ok = true;
-      for (const ch of str) { const g = glyph(ch); if (!g) { ok = false; break; } const i = document.createElement('i'); i.className = 'pc ' + g.cls; fr.append(i); }
-      if (ok) { if (!par.hasAttribute('aria-label') && !par.closest('[aria-label]')) par.setAttribute('aria-label', str.trim()); t.replaceWith(fr); }
+      const par = t.parentElement, str = t.textContent.replace(/\s+/g, ' ').trim(); let ok = true; for (const ch of str) if (!rowsOf(ch)) { ok = false; break; } if (!ok) continue;
+      const wr = document.createElement('span'); wr.className = 'ptr' + (par.closest('#pane #edithelp,#pane #keyhelp') ? ' blk' : ''); wr.dataset.t = str; fill(wr, par);
+      if (!par.hasAttribute('aria-label') && !par.closest('[aria-label]')) par.setAttribute('aria-label', str);
+      t.replaceWith(wr);
     }
+    // 色(押した・えらんだで かわる)や 画面の大きさが かわったら、かきなおす
+    document.querySelectorAll('.ptr').forEach((wr) => { const par = wr.parentElement; if (par && (colorOf(par) !== wr.dataset.col || String(fdDev()) !== wr.dataset.fd)) fill(wr); });
   }
 
   const st = document.createElement('style'); st.id = 'px-skin'; st.textContent = css;
@@ -166,6 +180,6 @@
       const i = document.createElement('i'); i.className = 'g'; i.dataset.g = key; b.insertBefore(i, t); t.textContent = rest ? ' ' + rest.trim() : '';
     });
   }
-  const start = () => { const run = () => { fix(); pixelize(); }; window.UISKIN.redo = () => { run(); }; run(); const o = { childList: true, subtree: true, characterData: true }; const mo = new MutationObserver(() => { mo.disconnect(); run(); mo.observe(document.body, o); }); mo.observe(document.body, o); };
+  const start = () => { const run = () => { fix(); pixelize(); }; window.UISKIN.redo = () => { run(); }; run(); const o = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] }; window.addEventListener('resize', () => setTimeout(run, 150)); window.addEventListener('orientationchange', () => setTimeout(run, 300)); const mo = new MutationObserver(() => { mo.disconnect(); run(); mo.observe(document.body, o); }); mo.observe(document.body, o); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
