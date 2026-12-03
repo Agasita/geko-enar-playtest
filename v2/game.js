@@ -129,7 +129,8 @@
   }
   // BGM・ジングル(music.js)。どこかをさわった/キーを押した さいしょの瞬間に、音を ゆるしてもらう（スマホ対策）
   const BGM = window.BGM || { attach() {}, want() {}, jingle() {}, duck() {}, intensity() {}, sfxIn() { return null; } };
-  BGM.attach(() => ac || null, () => muted);
+  let bgmOff = false; // Effect Studio の「ゲームで試す」では、BGMだけ止める(効果音は ならす)
+  BGM.attach(() => ac || null, () => muted || bgmOff);
   ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, () => audio(), { passive: true }));
   // 効果音の出口: BGMと おなじ リバーブ(music.js)に すこし かける。ピッチも 毎回 ちょっと ゆらして、同じ音の くりかえしを ぬけさせる
   const jit = (f) => f * (1 + (vr() - .5) * .06);
@@ -2501,6 +2502,18 @@
   loadLevel(0); render(); UI.title();
   if (/[?&]preview=1/.test(location.search)) { // せっていの プレビュー用(iframe): 1-1を しずかに 1枚だけ見せる。さわれない・音なし・保存なし
     muted = true; document.body.style.pointerEvents = 'none'; document.body.classList.add('is-preview'); UI.start(0); G.paused = true; setInterval(render, 250); // 絵の よみこみが おわるまで 何度か かきなおす
+  }
+  if (/[?&]fxlab=1/.test(location.search) && FXON) { // Effect Studio の「ゲームで試す」用: じっさいの 1-1 で、演出だけ ためす。BGMなし・紹介なし・記録なし
+    bgmOff = true; UI.start(0); G.hitstop = 0; introUntil = 0;
+    const lab = () => ({ x: G.p.x + 5, y: G.p.y + 15 });
+    window.__fxlab = {
+      load(d) { FX.reset(); FX.load(d); }, cfg: FX.config,
+      play(name, ox, oy) { const p = lab(); FX.reset(); FX.play(name, { x: p.x + (ox || 0), y: p.y + (oy || 0), color: '#B07A4F' }); },
+      clear() { // ほんもののクリアと おなじ見た目(記録は のこさない)
+        G.cleared = true; G.clearT = 0; G.confT = 0; FX.reset(); FX.emit('stage.clear', { x: G.flag.x + G.flag.w / 2, y: G.flag.y + 6, color: '#F5C842' }); spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36); G.flash = Math.max(G.flash, .18); },
+      retry() { G.cleared = false; loadLevel(0); G.hitstop = 0; },
+      jumpToGoal() { G.p.x = G.flag.x - 40; G.p.y = G.flag.y; G.cam.x = Math.max(0, G.p.x - 100); },
+    };
   }
   { // ?test=ID : ステージさくせいページからのテストプレイ
     const m = DEMO ? null : /[?&]test=([^&]+)/.exec(location.search);
