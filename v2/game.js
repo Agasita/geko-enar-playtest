@@ -1055,24 +1055,19 @@
   //   フィルター=ほかの色が すっと うすくなる / まもる・はずす=カチャッと かぎが かかる・はずれる / 印刷範囲=わくが ひろがる / 小窓=ぽんと ひらく / 分割=せんが はしる / ズーム=ぐっと よる
   const blkKey = (x, y) => x + ',' + y;
   function blocksMap() { const m = new Map(); if (!G.level) return m; for (let y = 0; y < G.level.h; y++) for (let x = 0; x < G.level.w; x++) { const t = G.front[y][x]; if (isBlockT(t)) m.set(blkKey(x, y), { x, y, t, c: G.col[y][x] }); } return m; }
-  function lockCells() { const s = new Set(); if (!G.level) return s; for (let y = 0; y < G.level.h; y++) for (let x = 0; x < G.level.w; x++) if (G.lock[y][x] === LOCK_ID.PLAYER && isBlockT(G.front[y][x])) s.add(blkKey(x, y)); return s; }
   const hexOf = (c) => (COLORS[c] || COLORS[0]).hex;
-  function noteStart(E) { E.startB = blocksMap(); E.startU = E.undo.length; E.minU = E.undo.length; E.startFilter = G.filter; E.startL = lockCells(); E.startAreas = (G.areas || []).length; E.startInset = JSON.stringify(G.inset); E.startSplit = JSON.stringify(G.split); E.startZoom = (G.zoomT || 0) > 0; }
-  // 動きの「はじまりの すがた」: この「なおす」で した編集のうち、いま のこっている いちばん さいしょの編集の 前の すがた。
-  // (編集→もどす→おなじ編集 を くりかえしても、もとの いちから 動く。まえの 「なおす」の編集を もどした ときも おなじ)
-  function baseOf(E, startB) {
-    const chain = E.undo.slice(Math.min(E.minU === undefined ? E.startU || 0 : E.minU, E.undo.length));
-    if (chain.length) { const sn = chain[0].state, B = new Map(); sn.front.forEach((row, y) => row.forEach((t, x) => { if (isBlockT(t)) B.set(blkKey(x, y), { x, y, t, c: sn.col[y][x] }); }));
-      const L = new Set(); sn.lock.forEach((row, y) => row.forEach((v, x) => { if (v === LOCK_ID.PLAYER && isBlockT(sn.front[y][x])) L.add(blkKey(x, y)); }));
-      return { B, filter: sn.filter, L, areas: (sn.areas || []).length, inset: JSON.stringify(sn.inset), split: JSON.stringify(sn.split), zoom: (sn.zt || 0) > 0, chain }; }
-    return { B: startB, filter: E.startFilter, L: E.startL, areas: E.startAreas, inset: E.startInset, split: E.startSplit, zoom: E.startZoom, chain: [] };
+  // 状態(snapshot)から、動きを つくるのに 要る ところだけ ぬきだす
+  function descOf(sn) {
+    const B = new Map(), L = new Set();
+    sn.front.forEach((row, y) => row.forEach((t, x) => { if (isBlockT(t)) { B.set(blkKey(x, y), { x, y, t, c: sn.col[y][x] }); if (sn.lock[y][x] === LOCK_ID.PLAYER) L.add(blkKey(x, y)); } }));
+    return { B, L, filter: sn.filter, areas: sn.areas || [], inset: JSON.stringify(sn.inset || null), split: JSON.stringify(sn.split || null), zoom: (sn.zt || 0) > 0 };
   }
-  function startEditFx(E, startB) {
-    if (window.__noEditFx) return; // ステージ検証ボット(scripts/stage_bot.js)は、時間を止めない
-    const base = baseOf(E, startB), S = base.B;
-    const infos = base.chain.map((u) => u.info).filter(Boolean), lastOf = (names) => { for (let i = infos.length - 1; i >= 0; i--) if (names.indexOf(infos[i].tool) >= 0) return infos[i]; return null; };
+  function noteStart(E) { E.startSnap = snapshot(); E.startB = blocksMap(); E.startU = E.undo.length; E.minU = E.undo.length; }
+  // ひとつの 編集ぶんの 動き(from=まえの すがた、to=あとの すがた)。view = この動きの あいだに 画面に 見せる 「あとの すがた」(さいごの 編集は null=いまの盤面)
+  function buildStage(from, to, infos, view) {
+    const lastOf = (names) => { for (let i = infos.length - 1; i >= 0; i--) if (names.indexOf(infos[i].tool) >= 0) return infos[i]; return null; };
     const tfI = lastOf(['transform']), srtI = lastOf(['sort']), pnI = lastOf(['painter']);
-    const N = blocksMap(), recol = [], removed = [], added = [];
+    const S = from.B, N = to.B, recol = [], removed = [], added = [];
     for (const [k, b] of S) { const n = N.get(k); if (!n) removed.push(b); else if (n.t !== b.t || n.c !== b.c) recol.push({ x: b.x, y: b.y, t: n.t, c0: b.c, c1: n.c }); }
     for (const [k, n] of N) if (!S.has(k)) added.push(n);
     const used = new Set(), moves = [], dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -1084,7 +1079,7 @@
     for (const n of rest) { const q = nearest(n, keep, false); moves.push(q ? { sx: q.x, sy: q.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'copy' } : { sx: n.x, sy: n.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'pop' }); }
     const vanish = removed.filter((q) => !used.has(q)).map((v) => ({ x: v.x, y: v.y, t: v.t, c: v.c }));
     const ok = moves.length + recol.length + vanish.length <= 150; // 大きな変化は アニメなし(重くなるため)
-    const F = { t: 0, total: 0, moves: ok ? moves : [], recol: ok ? recol : [], vanish: ok ? vanish : [], hide: new Set(), rmap: new Map(), nfx: 0, band: null, drops: [], ff: null, lmap: new Map(), locks: [], areas: [], inset: null, split: null, zoom: null, tool: null };
+    const F = { t: 0, total: 0, view, queue: null, moves: ok ? moves : [], recol: ok ? recol : [], vanish: ok ? vanish : [], hide: new Set(), rmap: new Map(), nfx: 0, band: null, drops: [], ff: null, lmap: new Map(), locks: [], areas: [], inset: null, split: null, zoom: null, tool: null };
     // ---- ブロックの 動き(道具ごと) ----
     F.moves.forEach((m, i) => { m.delay = Math.min(.28, i * .014); m.dur = m.kind === 'pop' ? .22 : .3 + Math.min(.16, dist({ x: m.sx, y: m.sy }, { x: m.dx, y: m.dy }) * .018); m.style = 'hop'; });
     if (F.moves.length && tfI && tfI.rect) { const r = tfI.rect, xc = (r.x0 + r.x1 + 1) * T / 2, yc = (r.y0 + r.y1 + 1) * T / 2; F.tool = 'transform'; for (const m of F.moves) if (m.kind === 'move' && m.sx >= r.x0 && m.sx <= r.x1 && m.sy >= r.y0 && m.sy <= r.y1) { m.style = tfI.tf; m.xc = xc; m.yc = yc; m.delay = 0; m.dur = .5; } }
@@ -1096,21 +1091,32 @@
     for (const m of F.moves) F.hide.add(blkKey(m.dx, m.dy));
     for (const r of F.recol) F.rmap.set(blkKey(r.x, r.y), r);
     // ---- ブロックいがいの 道具 ----
-    if (base.filter !== G.filter) F.ff = { from: base.filter, to: G.filter, delay: 0, dur: .4 };
-    const nowL = lockCells();
-    for (const k of nowL) if (!base.L.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: true }); }
-    for (const k of base.L) if (!nowL.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: false }); }
+    if (from.filter !== to.filter) F.ff = { from: from.filter, to: to.filter, delay: 0, dur: .4 };
+    for (const k of to.L) if (!from.L.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: true }); }
+    for (const k of from.L) if (!to.L.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: false }); }
     F.locks.forEach((l, i) => { l.delay = Math.min(.25, i * .02); l.dur = .34; F.lmap.set(blkKey(l.x, l.y), l); });
-    (G.areas || []).slice(base.areas || 0).forEach((a, i) => F.areas.push({ r: Object.assign({}, a), delay: i * .05, dur: .5 }));
-    if (G.inset && JSON.stringify(G.inset) !== base.inset) F.inset = { delay: 0, dur: .42 };
-    if (G.split && JSON.stringify(G.split) !== base.split) F.split = { dir: G.split.dir, delay: 0, dur: .45 };
-    if ((G.zoomT || 0) > 0 && !base.zoom) F.zoom = { delay: 0, dur: .45 };
+    to.areas.slice(from.areas.length).forEach((a, i) => F.areas.push({ r: Object.assign({}, a), delay: i * .05, dur: .5 }));
+    if (to.inset !== 'null' && to.inset !== from.inset) F.inset = { delay: 0, dur: .42 };
+    if (to.split !== 'null' && to.split !== from.split) F.split = { dir: JSON.parse(to.split).dir, delay: 0, dur: .45 };
+    if (to.zoom && !from.zoom) F.zoom = { delay: 0, dur: .45 };
     let total = 0; for (const a of [F.moves, F.recol, F.vanish, F.locks, F.areas]) for (const m of a) total = Math.max(total, m.delay + m.dur);
     for (const o of [F.ff, F.inset, F.split, F.zoom, F.band]) if (o) total = Math.max(total, o.delay + o.dur);
-    if (total <= 0) return;
-    F.total = total + .1; G.editFx = F;
-    G.hitstop = Math.max(G.hitstop, F.total); // 動いているあいだ、ゲーム時間は 止めておく(見た目の 動きは すすむ)
-    for (const m of F.moves) if (m.kind !== 'pop' && m.style === 'hop') fxEmit('block.depart', m.sx * T + 8, m.sy * T + 8, hexOf(m.c), () => {}, undefined);
+    if (total <= 0) return null;
+    F.total = total + .1; return F;
+  }
+  // 「なおす」を 終えたとき。編集を ひとつずつ、じゅんばんに 見せる(2つの編集を いちどに しても、2つめの 演出も ちゃんと 見える)
+  function startEditFx(E, startB) {
+    if (window.__noEditFx) return; // ステージ検証ボット(scripts/stage_bot.js)は、時間を止めない
+    const from0 = Math.min(E.minU === undefined ? E.startU || 0 : E.minU, E.undo.length), chain = E.undo.slice(from0), cur = snapshot(), stages = [];
+    if (chain.length) {
+      const states = chain.map((u) => u.state).concat([cur]), ds = states.map(descOf), lo = Math.max(0, chain.length - 4); // 長くなりすぎないよう、さいごの 4つまで
+      for (let i = lo; i < chain.length; i++) { const st = buildStage(ds[i], ds[i + 1], [chain[i].info].filter(Boolean), i < chain.length - 1 ? states[i + 1] : null); if (st) stages.push(st); }
+    } else { const st = buildStage(descOf(E.startSnap), descOf(cur), [], null); if (st) stages.push(st); }
+    if (!stages.length) return;
+    stages.forEach((st, i) => { st.queue = i === 0 ? stages.slice(1) : null; });
+    G.editFx = stages[0];
+    G.hitstop = Math.max(G.hitstop, stages.reduce((a, st) => a + st.total, 0)); // 動いているあいだ、ゲーム時間は 止めておく(見た目の 動きは すすむ)
+    for (const m of stages[0].moves) if (m.kind !== 'pop' && m.style === 'hop') fxEmit('block.depart', m.sx * T + 8, m.sy * T + 8, hexOf(m.c), () => {}, undefined);
   }
   function stepEditFx(dt) {
     const F = G.editFx; if (!F) return; F.t += dt;
@@ -1131,7 +1137,7 @@
     for (const v of F.vanish) if (!v.fx && F.t >= v.delay) { v.fx = true; const x = v.x * T + 8, y = v.y * T + 8, hex = hexOf(v.c); fire('block.vanish', x, y, hex, () => { spawnParts(x, y, 7, hex, 60); SFX.hit(); }); }
     for (const l of F.locks) if (!l.fx && F.t >= l.delay + l.dur * .55) { l.fx = true; const x = l.x * T + 8, y = l.y * T + 8; fire(l.add ? 'sheet.lock' : 'sheet.unlock', x, y, l.add ? '#F5C842' : '#9AA7C0', () => { spawnParts(x, y, 5, l.add ? '#F5C842' : '#C8D1E4', 40); if (snd()) tone(l.add ? 900 : 1300, l.add ? 500 : 800, .07, 'square', .03); }); }
     for (const a of F.areas) if (!a.fx && F.t >= a.delay) { a.fx = true; const x = (a.r.x0 + a.r.x1 + 1) * T / 2, y = (a.r.y0 + a.r.y1 + 1) * T / 2; fire('sheet.print', x, y, '#5B9BD5', () => { spawnRing(x, y, 10, 50, '#5B9BD5'); tone(500, 1000, .15, 'triangle', .05); }); }
-    if (F.t >= F.total) G.editFx = null;
+    if (F.t >= F.total) { const nx = F.queue && F.queue.shift(); if (nx) { nx.queue = F.queue; G.editFx = nx; for (const m of nx.moves) if (m.kind !== 'pop' && m.style === 'hop') fxEmit('block.depart', m.sx * T + 8, m.sy * T + 8, hexOf(m.c), () => {}, undefined); } else G.editFx = null; }
   }
   const easeOutCubic = (q) => 1 - Math.pow(1 - q, 3), easeOutBack = (q) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2); }, easeInOutCubic = (q) => q < .5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;
   // ブロックが うごく ときの 絵(x,y=左上、scx/scy=ひろがり、rot=かたむき)
@@ -1854,7 +1860,14 @@
     document.body.classList.toggle('m-pan', m === 'pan'); document.body.classList.toggle('m-draw', m === 'draw');
     const g = $('#rb-g-mode'), i = $('#rb-mode'); if (g) g.style.display = m ? '' : 'none'; if (i) { i.textContent = m === 'pan' ? '✋' : '✎'; i.className = m; i.title = m === 'pan' ? '移動モード(画面を動かす)' : '書き込みモード'; }
   }
+  // 編集の 動きの とちゅう(まだ 先の編集が のこっている あいだ)は、その「あとの すがた」を 画面に 見せる
   function render() {
+    const V = G.editFx && G.editFx.view; if (!V || !G.level) { render0(); return; }
+    const sv = { front: G.front, col: G.col, lock: G.lock, filter: G.filter, inset: G.inset, split: G.split, areas: G.areas, zoomT: G.zoomT };
+    G.front = V.front; G.col = V.col; G.lock = V.lock; G.filter = V.filter; G.inset = V.inset; G.split = V.split; G.areas = V.areas; G.zoomT = V.zt || 0;
+    try { render0(); } finally { Object.assign(G, sv); }
+  }
+  function render0() {
     if (!G.level) return;
     updateRibbon(); updateModeMark();
     const shk = Math.max(G.shake, FXON ? FX.shake : 0); G.sx = (shk && !G.edit.on) ? (vr() - .5) * shk : 0;
