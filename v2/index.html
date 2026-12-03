@@ -93,6 +93,7 @@
       <button id="btn-how" class="ghost">あそびかた</button>
       <button id="btn-guide" class="ghost">ブロック図鑑</button>
       <button id="btn-opening" class="ghost">オープニング</button>
+      <button id="btn-skin" class="ghost">UIの見た目：いつもの</button>
       <button id="btn-opts" class="ghost">⚙ せってい（見た目・操作・ステージ）</button>
       <p class="keys">© 2026 Agasita</p>
       <a class="oldlink" href="../">旧バージョン（Pyxel版）はこちら</a>
@@ -205,6 +206,11 @@
   function go() { var o = {}; KEYS.forEach(function (k) { if (sel[k]) o[k] = sel[k]; }); try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ignore */ }
     var qq = new URLSearchParams(location.search); KEYS.forEach(function (k) { qq.delete(k); }); Object.keys(o).forEach(function (k) { qq.set(k, o[k]); }); // 画面のURLも、えらんだとおりに そろえる
     var s = qq.toString(); location.href = location.pathname + (s ? '?' + s : ''); }
+  // タイトルの「UIの見た目」ボタン: いつもの → シート → ツール → いつもの と きりかえる(すぐ 読みこみなおす)
+  (function () { var b = $('#btn-skin'); if (!b) return; var order = ['', 'xl', 'as'], names = { '': 'いつもの', xl: 'シート', as: 'ツール' }, cur = q.get('skin') || ''; if (order.indexOf(cur) < 0) cur = '';
+    b.textContent = 'UIの見た目：' + names[cur];
+    b.onclick = function () { var nx = order[(order.indexOf(cur) + 1) % 3]; try { var o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; if (nx) o.skin = nx; else delete o.skin; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ignore */ }
+      var qq = new URLSearchParams(location.search); if (nx) qq.set('skin', nx); else qq.delete('skin'); var s2 = qq.toString(); location.href = location.pathname + (s2 ? '?' + s2 : ''); }; })();
   var btn = $('#btn-opts'); if (!btn) return;
   btn.onclick = function () { build(); $('#opt-panel').classList.remove('hide'); };
   $('#o-close').onclick = function () { $('#opt-panel').classList.add('hide'); };

@@ -154,26 +154,27 @@
   }
   const colorOf = (el) => getComputedStyle(el).color; // いま その文字に 効いている 色(おした・えらんだで かわっても おいかける)
   // 大きい見出しは 2倍・3倍に(もとの文字の 大きさから きめる)
-  const zOf = (el) => { if (el.closest('#screen-title button')) return 1; const fs = parseFloat(getComputedStyle(el).fontSize) || 14, base = GH * (fdDev() / dpr()); return Math.max(1, Math.min(4, Math.round(fs / base))); };
-  const NOWRAP = 'button,.rb-group,#ribbon,.bd,.rk,.ck,.keys,.mi,.chip';
+  const zOf = (el) => { if (el.closest('#screen-title button')) return 1; const fs = parseFloat(getComputedStyle(el).fontSize) || 14, base = GH * (fdDev() / dpr()); return Math.max(1, Math.min(6, Math.round(fs / base))); };
+  const NOWRAP = '#trans,button,.rb-group,#ribbon,.bd,.rk,.ck,.keys,.mi,.chip';
   function availW(el) { let e = el; while (e && !e.clientWidth) e = e.parentElement; if (!e) return 300; const cs = getComputedStyle(e); return Math.max(40, e.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)); }
   function fill(wr, parent) { // 文字列の ラッパーを つくりなおす(おりかえしも)
     const str = wr.dataset.t, par = parent || wr.parentElement, col = colorOf(par), fd = fdDev(), z = zOf(par), dot = fd * z; wr.textContent = ''; wr.dataset.col = col; wr.dataset.fd = fd; wr.dataset.z = z;
     const one = canvasOf(str, col, dot); if (!one) return;
-    const maxCss = par.closest(NOWRAP) ? Infinity : availW(par);
+    const sh = document.getElementById('sheet'), maxCss = par.closest(NOWRAP) ? Infinity : par.closest('#toast') && sh ? Math.max(60, sh.clientWidth * .92 - 14 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--s')) || 1)) : availW(par);
     if (one.width / dpr() <= maxCss) { wr.classList.remove('blk'); wr.append(one); return; }
     wr.classList.add('blk'); const ta = getComputedStyle(par).textAlign; let line = '', dots = 0; const lines = [];
     for (const ch of str) { const g = rowsOf(ch); if (!g) continue; const wcss = g.w * dot / dpr(); if (dots + wcss > maxCss && line) { lines.push(line); line = ''; dots = 0; } line += ch; dots += wcss; } if (line) lines.push(line);
+    for (let k = lines.length - 1; k > 0 && [...lines[k]].length < 3 && [...lines[k - 1]].length > 4;) { const a = [...lines[k - 1]]; lines[k] = a.pop() + lines[k]; lines[k - 1] = a.join(''); } // 最後の行に 1〜2文字だけ のこらないように
     for (const ln of lines) { const c = canvasOf(ln.trim(), col, dot); if (c) { c.style.margin = ta === 'center' ? '0 auto' : ta === 'right' || ta === 'end' ? '0 0 0 auto' : '0'; wr.append(c); } }
   }
   R('body.px .ptr', 'display:inline-flex;align-items:center;flex:none;vertical-align:middle;');
   R('body.px .ptr.blk', 'display:block;');
-  R('body.px canvas.pt', 'display:inline-block;vertical-align:middle;image-rendering:pixelated;flex:none;');
+  R('body.px canvas.pt', 'display:inline-block;vertical-align:middle;image-rendering:pixelated;flex:none;position:static!important;');
   R('body.px .ptr.blk canvas.pt', 'display:block;margin-bottom:' + s1 + ';');
   R('body.px .rb-btn .lbl,body.px .lb,body.px #tools button,body.px #tabs button,body.px #editfoot button,body.px #opts .chip', 'display:inline-flex;align-items:center;line-height:0;');
   R('body.px #pane #edithelp,body.px .rb-cap,body.px #pane #keyhelp', 'line-height:1!important;');
-  const SKIPP = '.hp,.sg,kbd,script,style,textarea,input,select,i.g,.ptr,#opt-panel,#opt-prev,#toast,.hide';
-  const ROOTS = '#ribbon,#lpane,#pane,.screen,#ring';
+  const SKIPP = '.hp,.sg,kbd,script,style,textarea,input,select,i.g,.ptr,#opt-panel,#opt-prev,.hide';
+  const ROOTS = '#ribbon,#lpane,#pane,.screen,#ring,#toast,#trans';
   function pixelize() {
     if (!FD) return;
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), list = []; let n;
@@ -200,6 +201,11 @@
   R('body.px .screen button.big', 'padding:calc(var(--s)*3px) calc(var(--s)*8px)!important;min-height:calc(var(--s)*22px)!important;');
   // タイトル画面のボタンは ぜんぶ おなじ大きさ(はば・高さ・文字の大きさ)
   R('body.px #screen-title button', 'width:calc(var(--s)*186px);max-width:calc(100vw - 32px);min-height:calc(var(--s)*20px)!important;padding:calc(var(--s)*2px)!important;');
+  // ヒント(吹き出し)と ステージのはじまりの カード
+  const NOTE = nine({ H: K === 'as' ? '#FFF9D0' : '#FFFFF4', S: K === 'as' ? '#B8A850' : '#B5AE7A', F: S.note }), TRN = nine({ O: '#70AD47', H: '#9BD28A', S: '#3F7A28', F: '#26324F' });
+  R('body.px #toast', 'border:0 solid transparent!important;border-width:' + s4 + '!important;border-image:' + NOTE + ' 4 fill/' + s4 + ' stretch!important;background:none!important;border-radius:0!important;box-shadow:0 ' + s2 + ' 0 ' + S.drop + '!important;padding:calc(var(--s)*1px) calc(var(--s)*2px)!important;color:#262626!important;image-rendering:pixelated;');
+  R('body.px #trans b', 'border:0 solid transparent!important;border-width:' + s4 + '!important;border-image:' + TRN + ' 4 fill/' + s4 + ' stretch!important;background:none!important;border-radius:0!important;padding:calc(var(--s)*4px) calc(var(--s)*10px)!important;gap:calc(var(--s)*2px)!important;image-rendering:pixelated;');
+  R('body.px #trans b strong canvas.pt', 'filter:drop-shadow(calc(var(--fd,1px)*3) calc(var(--fd,1px)*3) 0 #70AD47);');
   R('body.px .lv', raised(PNL, 1) + 'padding:calc(var(--s)*1px)!important;margin-bottom:' + s2 + ';');
   R('body.px .lv:active', raised(PNLP) + '');
   R('body.px .bd,body.px .rk', 'border-radius:0!important;outline:' + s1 + ' solid ' + S.O + ';outline-offset:0;');
