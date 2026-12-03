@@ -86,7 +86,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   <section class="panel">
     <div class="row">
       <label>プリセット <select id="sel"></select></label>
-      <button id="new">新規</button><button id="dup">複製</button><button id="del">削除</button>
+      <button id="undo" title="元に戻す (Ctrl+Z)">↶ 元に戻す</button><button id="redo" title="やり直す (Ctrl+Y)">↷ やり直す</button><button id="new">新規</button><button id="dup">複製</button><button id="del">削除</button>
       <button id="save">ブラウザに保存</button><label title="ONにすると、保存した内容が ゲーム(?fx=1・せっていの「演出」)で つかわれる"><input type="checkbox" id="use"> 保存した内容を ゲームで使う</label><button id="load">保存を読込</button><button id="reset">初期に戻す</button>
     </div>
     <div class="row"><label>名前 <input id="label" size="18"></label> <label>イベント名 <input id="evt" size="16" placeholder="例: block.break"></label></div>
@@ -150,7 +150,14 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
 
   // ---- エディタUI ----
   const steps = () => data.presets[cur].steps;
+  // ---- 元に戻す / やり直す: 編集のたびに 全体を スナップショット(render のたびに、変わっていれば 積む) ----
+  const hist = []; let hp = -1, inUndo = false;
+  function snap() { if (inUndo) return; const s = JSON.stringify({ data, cur }); if (hp >= 0 && JSON.parse(hist[hp]).d === JSON.stringify(data)) return; hist.length = hp + 1; hist.push(JSON.stringify({ d: JSON.stringify(data), cur })); if (hist.length > 100) hist.shift(); hp = hist.length - 1; undoBtns(); }
+  function undoBtns() { const u = $('#undo'), r = $('#redo'); if (u) { u.disabled = hp <= 0; r.disabled = hp >= hist.length - 1; } }
+  function goHist(n) { if (n < 0 || n >= hist.length) return; hp = n; const h = JSON.parse(hist[hp]); data = JSON.parse(h.d); cur = data.presets[h.cur] ? h.cur : Object.keys(data.presets)[0]; inUndo = true; render(); inUndo = false; FX.load(data); undoBtns(); fire(); setMsg(n < hist.length - 1 ? '元に戻しました' : '最新の状態です'); }
+  const undo = () => goHist(hp - 1), redo = () => goHist(hp + 1);
   function render() {
+    snap();
     const sel = $('#sel'); sel.innerHTML = ''; for (const k in data.presets) { const o = document.createElement('option'); o.value = k; o.textContent = k + (data.presets[k].label ? '（' + data.presets[k].label + '）' : ''); sel.append(o); } sel.value = cur;
     $('#label').value = data.presets[cur].label || ''; $('#evt').value = Object.keys(data.events).filter(e => [].concat(data.events[e]).includes(cur)).join(', ');
     const box = $('#steps'); box.innerHTML = '';
@@ -222,6 +229,8 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   $('#copyjs').onclick = async () => { const t = 'window.FX_DATA = ' + JSON.stringify(data, null, 2) + ';\nif (window.FX) window.FX.load(window.FX_DATA);\n'; try { await navigator.clipboard.writeText(t); setMsg('コピーしました。fx/fx_presets.js に はりつけると ゲームに 反映されます'); } catch (e) { $('#json').value = t; setMsg('コピーできないので、上の欄に 出しました', false); } };
   $('#imp').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { $('#json').value = await f.text(); $('#apply').click(); } catch (x) { setMsg('読み込めませんでした', false); } };
 
+  $('#undo').onclick = undo; $('#redo').onclick = redo;
+  document.addEventListener('keydown', (e) => { if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const tg = e.target && e.target.tagName; if (tg === 'TEXTAREA' || (tg === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox')) return; const k = e.key.toLowerCase(); if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); } });
   addOptions(); render(); FX.load(data); requestAnimationFrame(loop); setTimeout(() => fire(), 300);
   window.__fxStudio = { get data() { return data; }, fire };
 })();
