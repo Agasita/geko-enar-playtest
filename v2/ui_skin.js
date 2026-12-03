@@ -206,6 +206,7 @@
   R('body.px #toast', 'border:0 solid transparent!important;border-width:' + s4 + '!important;border-image:' + NOTE + ' 4 fill/' + s4 + ' stretch!important;background:none!important;border-radius:0!important;box-shadow:0 ' + s2 + ' 0 ' + S.drop + '!important;padding:calc(var(--s)*1px) calc(var(--s)*2px)!important;color:#262626!important;image-rendering:pixelated;');
   R('body.px #trans b', 'border:0 solid transparent!important;border-width:' + s4 + '!important;border-image:' + TRN + ' 4 fill/' + s4 + ' stretch!important;background:none!important;border-radius:0!important;padding:calc(var(--s)*4px) calc(var(--s)*10px)!important;gap:calc(var(--s)*2px)!important;image-rendering:pixelated;');
   R('body.px #trans b strong canvas.pt', 'filter:drop-shadow(calc(var(--fd,1px)*3) calc(var(--fd,1px)*3) 0 #70AD47);');
+  R('body.px #levels', 'grid-template-columns:repeat(auto-fill,minmax(max(120px,calc(var(--fd,2px)*56)),1fr))!important;'); // 文字の ドットの大きさに あわせて、ボタンのはばも ひろげる
   R('body.px .lv', raised(PNL, 1) + 'padding:calc(var(--s)*1px)!important;margin-bottom:' + s2 + ';');
   R('body.px .lv:active', raised(PNLP) + '');
   R('body.px .bd,body.px .rk', 'border-radius:0!important;outline:' + s1 + ' solid ' + S.O + ';outline-offset:0;');
