@@ -200,7 +200,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   function undoBtns() { const u = $('#undo'), r = $('#redo'); if (u) { u.disabled = hp <= 0; r.disabled = hp >= hist.length - 1; } }
   function goHist(n) { if (n < 0 || n >= hist.length) return; hp = n; const h = JSON.parse(hist[hp]); data = JSON.parse(h.d); cur = data.presets[h.cur] ? h.cur : Object.keys(data.presets)[0]; inUndo = true; render(); inUndo = false; FX.load(data); undoBtns(); fire(); setMsg(n < hist.length - 1 ? '元に戻しました' : '最新の状態です'); }
   const undo = () => goHist(hp - 1), redo = () => goHist(hp + 1);
-  const EVENT_JA = { 'block.merge': 'ブロック結合', 'ener.land': 'エナーの着地', 'stage.clear': 'ステージクリア', 'block.break': 'ブロック破壊' };
+  const EVENT_JA = { 'block.merge': 'ブロック結合', 'ener.land': 'エナーの着地', 'stage.clear': 'ステージクリア', 'block.break': 'ブロック破壊', 'block.depart': 'なおす: 動きだす', 'block.settle': 'なおす: おさまる', 'block.recolor': 'なおす: いろが かわる', 'block.vanish': 'なおす: きえる' };
   function renderCatalog() {
     const box = $('#catbody'); if (!box) return; box.innerHTML = ''; const groups = {};
     for (const k in data.presets) { const ev = data.presets[k].event || ''; (groups[ev] = groups[ev] || []).push(k); }

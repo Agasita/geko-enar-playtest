@@ -8,7 +8,11 @@ window.FX_DATA = {
   "block.break": "blockBreak",
   "block.merge": "mergeSheet",
   "ener.land": "landSpring",
-  "stage.clear": "clearGold"
+  "stage.clear": "clearGold",
+  "block.depart": "blockDepart",
+  "block.settle": "blockSettle",
+  "block.recolor": "blockRecolor",
+  "block.vanish": "blockVanish"
  },
  "presets": {
   "blockBreak": {
@@ -1426,6 +1430,176 @@ window.FX_DATA = {
      "dur": 0.8,
      "wave": "sine",
      "vol": 0.02
+    }
+   ]
+  },
+  "blockDepart": {
+   "label": "なおす: ブロックが 動きだす",
+   "event": "block.depart",
+   "style": "ふつう",
+   "desc": "もとの いちで、ちいさな ほこりが ふわっと たつ",
+   "steps": [
+    {
+     "at": 0,
+     "type": "particles",
+     "count": 3,
+     "speed": [
+      8,
+      22
+     ],
+     "life": [
+      0.2,
+      0.35
+     ],
+     "size": [
+      1,
+      2
+     ],
+     "gravity": -6,
+     "colors": [
+      "@",
+      "#fff"
+     ],
+     "radius": 3
+    }
+   ]
+  },
+  "blockSettle": {
+   "label": "なおす: ブロックが おさまる",
+   "event": "block.settle",
+   "style": "ふつう",
+   "desc": "あたらしい いちに おさまる。小さな わと 四角い つぶ、やわらかい カチッ",
+   "steps": [
+    {
+     "at": 0,
+     "type": "ripple",
+     "radius": 13,
+     "dur": 0.22,
+     "color": "@"
+    },
+    {
+     "at": 0,
+     "type": "particles",
+     "count": 5,
+     "speed": [
+      18,
+      42
+     ],
+     "life": [
+      0.25,
+      0.45
+     ],
+     "size": [
+      1,
+      2
+     ],
+     "gravity": 30,
+     "colors": [
+      "@",
+      "#fff"
+     ],
+     "radius": 3
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 520,
+     "f1": 340,
+     "dur": 0.06,
+     "wave": "triangle",
+     "vol": 0.03
+    }
+   ]
+  },
+  "blockRecolor": {
+   "label": "なおす: いろが かわる",
+   "event": "block.recolor",
+   "style": "表計算らしさ",
+   "desc": "セルの 色が かわる しゅんかん、まわりの マスが 順に ひかる",
+   "steps": [
+    {
+     "at": 0,
+     "type": "wave",
+     "radius": 2,
+     "speed": 22,
+     "dur": 0.25,
+     "alpha": 0.45,
+     "color": "@",
+     "metric": "manh",
+     "mode": "fill"
+    },
+    {
+     "at": 0,
+     "type": "particles",
+     "count": 5,
+     "speed": [
+      15,
+      40
+     ],
+     "life": [
+      0.25,
+      0.45
+     ],
+     "size": [
+      2,
+      2
+     ],
+     "gravity": 0,
+     "drag": 2,
+     "colors": [
+      "@",
+      "#fff"
+     ],
+     "radius": 2
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 900,
+     "f1": 1300,
+     "dur": 0.05,
+     "wave": "square",
+     "vol": 0.022
+    }
+   ]
+  },
+  "blockVanish": {
+   "label": "なおす: ブロックが きえる",
+   "event": "block.vanish",
+   "style": "ふつう",
+   "desc": "ちいさく なって きえる。ぱらぱらと かけら",
+   "steps": [
+    {
+     "at": 0,
+     "type": "particles",
+     "count": 7,
+     "speed": [
+      20,
+      55
+     ],
+     "life": [
+      0.25,
+      0.45
+     ],
+     "size": [
+      1,
+      2
+     ],
+     "gravity": 60,
+     "colors": [
+      "@",
+      "#fff"
+     ],
+     "radius": 4
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 420,
+     "f1": 220,
+     "dur": 0.07,
+     "wave": "triangle",
+     "vol": 0.03
     }
    ]
   }

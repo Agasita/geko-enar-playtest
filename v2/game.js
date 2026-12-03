@@ -248,7 +248,7 @@
     G.spent = 0; G.assisted = false; G.energy = lv.energy; G.gems = 0; G.deaths = 0; G.hits = 0; G.time = 0; G.hintShown = {};
     if (!practice && lv.tools.length && !lv.regen && save.fails && (save.fails[lv.id] || 0) >= 3 && !EDITOR_TEST) { G.maxE = G.energy = Math.ceil(lv.energy * 1.5); G.assisted = true; }
     if (G.xpl && G.xpl.on) setExplain(false);
-    G.edit = newEdit(lv); G.edit.cursor = [lv.start[0], lv.start[1]];
+    G.edit = newEdit(lv); G.edit.cursor = [lv.start[0], lv.start[1]]; G.editFx = null;
     G.p = newPlayer(G.respawn.x, G.respawn.y);
     G.cam.x = 0; G.cam.y = 0; snapCam();
     G.cleared = false; G.clearT = 0;
@@ -1046,14 +1046,69 @@
     if (!practice && G.energy < r.cost) { E.redo.push(r); E.msg = 'エナジーが足りません'; SFX.bad(); return; }
     E.undo.push({ state: snapshot(), cost: r.cost }); restoreSnap(r.state); if (!practice) G.energy -= r.cost; G.spent += r.cost; SFX.place();
   }
+  // ===== 「なおす」の 実行: 終わったとき、ブロックが もとの いちから あたらしい いちへ うごく(見た目だけ。判定は もう 終わっている) =====
+  // 時間を止めている間は 「あとの すがた」が プレビューで 見える。終わると、いったん もとの いちに もどって、そこから 動いていく
+  const blkKey = (x, y) => x + ',' + y;
+  function blocksMap() { const m = new Map(); if (!G.level) return m; for (let y = 0; y < G.level.h; y++) for (let x = 0; x < G.level.w; x++) { const t = G.front[y][x]; if (isBlockT(t)) m.set(blkKey(x, y), { x, y, t, c: G.col[y][x] }); } return m; }
+  function startEditFx(S) {
+    if (window.__noEditFx) return; // ステージ検証ボット(scripts/stage_bot.js)は、時間を止めない
+    const N = blocksMap(), recol = [], removed = [], added = [];
+    for (const [k, b] of S) { const n = N.get(k); if (!n) removed.push(b); else if (n.t !== b.t) { removed.push(b); added.push(n); } else if (n.c !== b.c) recol.push({ x: b.x, y: b.y, t: b.t, c0: b.c, c1: n.c }); }
+    for (const [k, n] of N) if (!S.has(k)) added.push(n);
+    if (!removed.length && !added.length && !recol.length) return;
+    if (removed.length + added.length + recol.length > 150) return; // 大きな変化は アニメなし(重くなるため)
+    const used = new Set(), moves = [], dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    const nearest = (n, pool, skipUsed) => { let best = null, bd = 1e9; for (const s of pool) { if ((skipUsed && used.has(s)) || s.t !== n.t || s.c !== n.c) continue; const d = dist(s, n); if (d < bd) { bd = d; best = s; } } return best; };
+    added.sort((a, b) => a.x - b.x || a.y - b.y);
+    const rest = [];
+    for (const n of added) { const s = nearest(n, removed, true); if (s) { used.add(s); moves.push({ sx: s.x, sy: s.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'move' }); } else rest.push(n); }
+    const keep = [...S.values()];
+    for (const n of rest) { const s = nearest(n, keep, false); moves.push(s ? { sx: s.x, sy: s.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'copy' } : { sx: n.x, sy: n.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'pop' }); }
+    const vanish = removed.filter((s) => !used.has(s)).map((v) => ({ x: v.x, y: v.y, t: v.t, c: v.c }));
+    moves.forEach((m, i) => { m.delay = Math.min(.28, i * .014); m.dur = m.kind === 'pop' ? .22 : .3 + Math.min(.16, (Math.abs(m.sx - m.dx) + Math.abs(m.sy - m.dy)) * .018); });
+    recol.forEach((r, i) => { r.delay = Math.min(.28, i * .02); r.dur = .3; });
+    vanish.forEach((v, i) => { v.delay = Math.min(.2, i * .02); v.dur = .26; });
+    let total = 0; for (const a of [moves, recol, vanish]) for (const m of a) total = Math.max(total, m.delay + m.dur);
+    total += .1;
+    G.editFx = { t: 0, total, moves, recol, vanish, hide: new Set(moves.map((m) => blkKey(m.dx, m.dy))), rmap: new Map(recol.map((r) => [blkKey(r.x, r.y), r])), nfx: 0 };
+    G.hitstop = Math.max(G.hitstop, total); // 動いているあいだ、ゲーム時間は 止めておく(見た目の 動きは すすむ)
+    for (const m of moves) if (m.kind !== 'pop') fxEmit('block.depart', m.sx * T + 8, m.sy * T + 8, (COLORS[m.c] || COLORS[0]).hex, () => {}, undefined);
+  }
+  function stepEditFx(dt) {
+    const F = G.editFx; if (!F) return; F.t += dt;
+    const fire = (ev, x, y, hex, legacy) => { if (F.nfx++ < 10) fxEmit(ev, x, y, hex, legacy, undefined); else legacy(); }; // 音まで ならす 演出は 数を おさえる
+    for (const m of F.moves) {
+      if (!m.arr && F.t >= m.delay + m.dur) { m.arr = true; F.hide.delete(blkKey(m.dx, m.dy)); const x = m.dx * T + 8, y = m.dy * T + 8, hex = (COLORS[m.c] || COLORS[0]).hex; fire('block.settle', x, y, hex, () => { spawnParts(x, y + 6, 4, hex, 40); if (!F.snd || F.t - F.snd > .05) { F.snd = F.t; SFX.place(); } }); }
+    }
+    for (const r of F.recol) if (!r.fx && F.t >= r.delay) { r.fx = true; const x = r.x * T + 8, y = r.y * T + 8, hex = (COLORS[r.c1] || COLORS[0]).hex; fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (!F.snd || F.t - F.snd > .05) { F.snd = F.t; SFX.place(); } }); }
+    for (const v of F.vanish) if (!v.fx && F.t >= v.delay) { v.fx = true; const x = v.x * T + 8, y = v.y * T + 8, hex = (COLORS[v.c] || COLORS[0]).hex; fire('block.vanish', x, y, hex, () => { spawnParts(x, y, 7, hex, 60); SFX.hit(); }); }
+    if (F.t >= F.total) G.editFx = null;
+  }
+  const easeOutCubic = (q) => 1 - Math.pow(1 - q, 3), easeOutBack = (q) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2); };
+  function drawEditFx(cx, cy) {
+    const F = G.editFx; if (!F) return;
+    const blk = (t, c, x, y, a, sc) => { ctx.save(); ctx.translate(Math.round(x + 8), Math.round(y + 8)); if (sc !== 1) ctx.scale(sc, sc); drawBlock(t, c, -8, -8, true, true, a < 1 ? a : undefined, 0); ctx.restore(); };
+    for (const v of F.vanish) { const q = clamp((F.t - v.delay) / v.dur, 0, 1); if (q >= 1) continue; blk(v.t, v.c, v.x * T - cx, v.y * T - cy, 1 - q, 1 - q * .5); }
+    for (const m of F.moves) {
+      const q = (F.t - m.delay) / m.dur; if (m.arr) continue;
+      if (m.kind === 'pop') { if (q <= 0) continue; const k = easeOutBack(clamp(q, 0, 1)); blk(m.t, m.c, m.dx * T - cx, m.dy * T - cy, 1, Math.max(.05, k)); continue; }
+      const sx = m.sx * T - cx, sy = m.sy * T - cy, dx = m.dx * T - cx, dy = m.dy * T - cy;
+      if (q <= 0) { blk(m.t, m.c, sx, sy, 1, 1); continue; }
+      const e = easeOutCubic(clamp(q, 0, 1)), hop = -Math.sin(Math.PI * clamp(q, 0, 1)) * 6;
+      for (const [dq, al] of [[.22, .14], [.11, .26]]) { const e2 = easeOutCubic(clamp(q - dq, 0, 1)); if (q - dq > 0) blk(m.t, m.c, sx + (dx - sx) * e2, sy + (dy - sy) * e2 + hop * .6, al, 1); }
+      const squash = q > .8 ? 1 + .08 * Math.sin((q - .8) / .2 * Math.PI) : 1;
+      blk(m.t, m.c, sx + (dx - sx) * e, sy + (dy - sy) * e + hop, 1, squash);
+    }
+  }
   function setEdit(on) {
     const E = G.edit; if (G.mode !== 'play' || G.cleared || G.p.dead) return;
+    const wasOn = E.on, didEdit = E.did, startB = E.startB;
     if (!G.level.tools.length) { UI.toast('このステージでは「なおす」を使えません'); return; }
     if (on && G.fog && G.zoomT > 0) { UI.toast('ズーム中は、なおせません'); return; }
     if (on && panLimited()) { const pb = panBounds(); G.cam.x = clamp(G.cam.x, pb.lx, pb.hx); G.cam.y = clamp(G.cam.y, pb.ly, pb.hy); } // ✋の はんいが せまい ステージ
     if (!on && G.edit.on && G.split && !G.split.preset) { const S = G.split, v = S.dir === 'v', b = S.fix === 'b'; S.fx = G.cam.x + (!v && b ? W / 2 : 0); S.fy = G.cam.y + (v && b ? H / 2 : 0); } // 固定する半分は、いま見えている画面のまま
     E.on = on; E.did = false; E.pan = false; E.sel = null; E.kb = null; E.msg = ''; E.step = 0; E.src = null; E.srcCell = null;
-    if (on) { SFX.editOn(); E.cursor = [Math.floor((G.p.x + 5) / T), Math.floor((G.p.y + 7) / T)];  } else SFX.editOff();
+    if (on) { SFX.editOn(); E.cursor = [Math.floor((G.p.x + 5) / T), Math.floor((G.p.y + 7) / T)]; E.startB = blocksMap(); } else { SFX.editOff(); if (wasOn && didEdit && startB) startEditFx(startB); }
     $('#editbar').classList.toggle('hide', !on); document.body.classList.toggle('editing', on); UI.refreshTools();
   }
 
@@ -1485,7 +1540,14 @@
     drawLiftRails(cx, cy);
     if (LOOKON && !G.edit.on) LOOK.blockShadows(ctx, G, T, cx, cy, x0, x1, y0, y1, (tx, ty) => inb(tx, ty) && G.front[ty][tx] !== 0 && (!isBlockT(G.front[ty][tx]) || blockVisible(tx, ty)));
     for (const s of G.switches) drawSwitch(s, cx, cy);
-    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { const t = G.front[ty][tx]; if (t) drawTile(t, tx * T - cx, ty * T - cy, tx, ty); }
+    const EF = G.editFx;
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      const t = G.front[ty][tx]; if (!t) continue;
+      if (EF) { const key = blkKey(tx, ty); if (EF.hide.has(key)) continue; const rc = EF.rmap.get(key);
+        if (rc) { const c1 = G.col[ty][tx], p = easeOutCubic(clamp((EF.t - rc.delay) / rc.dur, 0, 1)); G.col[ty][tx] = rc.c0; drawTile(t, tx * T - cx, ty * T - cy, tx, ty); G.col[ty][tx] = c1; if (p > 0) drawBlock(t, c1, tx * T - cx, ty * T - cy, !solidCell(tx, ty - 1), !solidCell(tx, ty + 1), p < 1 ? p : undefined, tx * 7 + ty * 13); continue; } }
+      drawTile(t, tx * T - cx, ty * T - cy, tx, ty);
+    }
+    if (EF) drawEditFx(cx, cy);
     drawLifts(cx, cy); drawDoors(cx, cy);
     // かくしたぎょう・れつは、てんせんで示す
     ctx.fillStyle = 'rgba(255,255,255,.55)';
@@ -2498,7 +2560,7 @@
   function stepOnce(dt) {
     const live = G.mode === 'play' && !!G.edit && !G.edit.on && !(G.xpl && G.xpl.on), frozen = live && G.hitstop > 0;
     GameInput.tick(frozen);
-    update(dt);
+    update(dt); stepEditFx(dt);
     if (FXON && G.mode === 'play') FX.update(dt, frozen);
   }
   let last = performance.now(), acc = 0;
