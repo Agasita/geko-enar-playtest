@@ -198,6 +198,16 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const okN = (n) => n.info.ok && n.info.moves > 0 && n.info.hit && n.info.hidden > 0 && n.same && n.ended && !n.err;
       add('N 「なおす」を おえると、ブロックが もとの いちから うごく アニメ(演出ON/OFFどちらでも): 配置は かわらず、時間が たてば おわる', okN(n0) && okN(n1), V.N); }
 
+    // --- N2: 道具ごとの 実行アニメ(かたち・フィルター・まもる・小窓・分割)。エラーなく 動いて、配置は かわらず、おわる ---
+    { const SCN = { transform: [{ tool: 'transform', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { tf: 'flipH' } }, (F) => F.tool === 'transform' && F.moves.length > 0],
+        peek: [{ tool: 'peek', rect: { x0: 24, y0: 3, x1: 28, y1: 8 } }, (F) => !!F.inset], splitv: [{ tool: 'splitv' }, (F) => !!F.split],
+        protect: [{ tool: 'protect', rect: { x0: 22, y0: 3, x1: 34, y1: 8 } }, (F) => F.locks.length > 0], filter: [{ tool: 'filter', fcolor: 0 }, (F) => !!F.ff] };
+      const runT = (H, name) => { start(H, 1, 31); for (let i = 0; i < 120; i++) H.step(DT); H.g.setEdit(true); const G = H.g.G; const [spec, chk] = SCN[name]; const r = H.g.runTool(Object.assign({}, spec)); const fb = JSON.stringify(G.front) + JSON.stringify(G.lock) + G.filter;
+        H.g.setEdit(false); const F = G.editFx; const okF = !!F && chk(F); let err = ''; try { for (let i = 0; i < 90; i++) { H.step(DT); H.g.render(); } } catch (e) { err = String(e); }
+        return { plan: r.ok, fx: okF, same: fb === JSON.stringify(G.front) + JSON.stringify(G.lock) + G.filter, ended: !G.editFx, err }; };
+      const R2 = {}; let ok2 = true; for (const name of Object.keys(SCN)) for (const [lab, H] of [['off', H0], ['on', H1]]) { const r = runT(H, name); R2[name + '/' + lab] = r; if (!(r.plan && r.fx && r.same && r.ended && !r.err)) ok2 = false; }
+      V.N2 = R2; add('N2 道具ごとの 実行アニメ(かたち・小窓・分割・まもる・フィルター): 演出ON/OFFどちらも、動きが出て、配置は かわらず、おわる', ok2, ok2 ? Object.keys(R2).length + '通り' : R2); }
+
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
     { // G1: ステージ開始のながい停止(紹介画面)中の入力

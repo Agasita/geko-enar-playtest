@@ -12,7 +12,17 @@ window.FX_DATA = {
   "block.depart": "blockDepart",
   "block.settle": "blockSettle",
   "block.recolor": "blockRecolor",
-  "block.vanish": "blockVanish"
+  "block.vanish": "blockVanish",
+  "sheet.flip": "sheetFlip",
+  "sheet.sort": "sheetSort",
+  "sheet.paint": "sheetPaint",
+  "sheet.filter": "sheetFilter",
+  "sheet.lock": "sheetLock",
+  "sheet.unlock": "sheetUnlock",
+  "sheet.print": "sheetPrint",
+  "sheet.peek": "sheetPeek",
+  "sheet.split": "sheetSplit",
+  "sheet.zoom": "sheetZoom"
  },
  "presets": {
   "blockBreak": {
@@ -1600,6 +1610,339 @@ window.FX_DATA = {
      "dur": 0.07,
      "wave": "triangle",
      "vol": 0.03
+    }
+   ]
+  },
+  "sheetFlip": {
+   "label": "かたち: ひっくりかえす",
+   "event": "sheet.flip",
+   "style": "ふつう",
+   "desc": "ブロックが カードのように ひっくりかえる。ぱたんと やわらかい音",
+   "steps": [
+    {
+     "at": 0,
+     "type": "ripple",
+     "radius": 18,
+     "dur": 0.3,
+     "color": "@"
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 500,
+     "f1": 900,
+     "dur": 0.18,
+     "wave": "triangle",
+     "vol": 0.05
+    },
+    {
+     "at": 0.38,
+     "type": "tone",
+     "f0": 300,
+     "f1": 220,
+     "dur": 0.06,
+     "wave": "triangle",
+     "vol": 0.04
+    }
+   ]
+  },
+  "sheetSort": {
+   "label": "ならべかえ: すべる",
+   "event": "sheet.sort",
+   "style": "ふつう",
+   "desc": "ブロックが すっと すべって ならぶ。さっと はしる おびの 音",
+   "steps": [
+    {
+     "at": 0,
+     "type": "noise",
+     "dur": 0.12,
+     "vol": 0.03
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 300,
+     "f1": 650,
+     "dur": 0.2,
+     "wave": "triangle",
+     "vol": 0.05
+    },
+    {
+     "at": 0.3,
+     "type": "tone",
+     "f0": 520,
+     "f1": 420,
+     "dur": 0.05,
+     "wave": "triangle",
+     "vol": 0.03
+    }
+   ]
+  },
+  "sheetPaint": {
+   "label": "いろコピー: 絵の具",
+   "event": "sheet.paint",
+   "style": "ふつう",
+   "desc": "もとの 色の しずくが とんでいく。ぽんと かるい音",
+   "steps": [
+    {
+     "at": 0,
+     "type": "ripple",
+     "radius": 10,
+     "dur": 0.2,
+     "color": "@"
+    },
+    {
+     "at": 0,
+     "type": "particles",
+     "count": 6,
+     "speed": [
+      15,
+      40
+     ],
+     "life": [
+      0.25,
+      0.45
+     ],
+     "size": [
+      2,
+      2
+     ],
+     "gravity": 20,
+     "colors": [
+      "@",
+      "#fff"
+     ],
+     "radius": 2
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 700,
+     "f1": 1000,
+     "dur": 0.08,
+     "wave": "sine",
+     "vol": 0.05
+    }
+   ]
+  },
+  "sheetFilter": {
+   "label": "フィルター: すっと",
+   "event": "sheet.filter",
+   "style": "表計算らしさ",
+   "desc": "まわりの 色が すっと うすくなる。上がっていく 音",
+   "steps": [
+    {
+     "at": 0,
+     "type": "wave",
+     "radius": 10,
+     "speed": 30,
+     "dur": 0.35,
+     "alpha": 0.25,
+     "color": "@",
+     "metric": "euclid",
+     "mode": "fill",
+     "blocks": true
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 600,
+     "f1": 1100,
+     "dur": 0.2,
+     "wave": "triangle",
+     "vol": 0.05
+    }
+   ]
+  },
+  "sheetLock": {
+   "label": "まもる: カチャッ",
+   "event": "sheet.lock",
+   "style": "ふつう",
+   "desc": "かぎが かかる。かたい 「カチャ」",
+   "steps": [
+    {
+     "at": 0,
+     "type": "particles",
+     "count": 5,
+     "speed": [
+      15,
+      40
+     ],
+     "life": [
+      0.2,
+      0.35
+     ],
+     "size": [
+      1,
+      2
+     ],
+     "gravity": 0,
+     "colors": [
+      "#F5C842",
+      "#fff"
+     ],
+     "radius": 3
+    },
+    {
+     "at": 0,
+     "type": "noise",
+     "dur": 0.02,
+     "vol": 0.03
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 900,
+     "f1": 500,
+     "dur": 0.07,
+     "wave": "square",
+     "vol": 0.03
+    }
+   ]
+  },
+  "sheetUnlock": {
+   "label": "はずす: カチッ",
+   "event": "sheet.unlock",
+   "style": "ふつう",
+   "desc": "かぎが はずれる。かるい 「カチッ」",
+   "steps": [
+    {
+     "at": 0,
+     "type": "particles",
+     "count": 5,
+     "speed": [
+      15,
+      45
+     ],
+     "life": [
+      0.2,
+      0.4
+     ],
+     "size": [
+      1,
+      2
+     ],
+     "gravity": -10,
+     "colors": [
+      "#C8D1E4",
+      "#fff"
+     ],
+     "radius": 3
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 1300,
+     "f1": 800,
+     "dur": 0.07,
+     "wave": "square",
+     "vol": 0.03
+    }
+   ]
+  },
+  "sheetPrint": {
+   "label": "印刷範囲: シャッター",
+   "event": "sheet.print",
+   "style": "表計算らしさ",
+   "desc": "わくが ひろがる。シャッターの ような 音",
+   "steps": [
+    {
+     "at": 0,
+     "type": "ripple",
+     "radius": 22,
+     "dur": 0.35,
+     "color": "@"
+    },
+    {
+     "at": 0,
+     "type": "noise",
+     "dur": 0.05,
+     "vol": 0.03
+    },
+    {
+     "at": 0.03,
+     "type": "tone",
+     "f0": 500,
+     "f1": 1000,
+     "dur": 0.15,
+     "wave": "triangle",
+     "vol": 0.05
+    }
+   ]
+  },
+  "sheetPeek": {
+   "label": "小窓: ぽん",
+   "event": "sheet.peek",
+   "style": "ふつう",
+   "desc": "小さな 窓が ぽんと ひらく",
+   "steps": [
+    {
+     "at": 0,
+     "type": "ripple",
+     "radius": 12,
+     "dur": 0.25,
+     "color": "@"
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 500,
+     "f1": 900,
+     "dur": 0.12,
+     "wave": "sine",
+     "vol": 0.05
+    }
+   ]
+  },
+  "sheetSplit": {
+   "label": "分割: ジャキン",
+   "event": "sheet.split",
+   "style": "表計算らしさ",
+   "desc": "画面を 一本の せんが はしって わける",
+   "steps": [
+    {
+     "at": 0,
+     "type": "flash",
+     "value": 0.12
+    },
+    {
+     "at": 0,
+     "type": "noise",
+     "dur": 0.08,
+     "vol": 0.03
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 1200,
+     "f1": 300,
+     "dur": 0.18,
+     "wave": "square",
+     "vol": 0.035
+    }
+   ]
+  },
+  "sheetZoom": {
+   "label": "ズーム: ぐっと",
+   "event": "sheet.zoom",
+   "style": "ふつう",
+   "desc": "ぐっと よる。上がっていく 音",
+   "steps": [
+    {
+     "at": 0,
+     "type": "zoom",
+     "amount": 0.05,
+     "dur": 0.45,
+     "ease": "inOutQuad"
+    },
+    {
+     "at": 0,
+     "type": "tone",
+     "f0": 300,
+     "f1": 800,
+     "dur": 0.25,
+     "wave": "triangle",
+     "vol": 0.05
     }
    ]
   }
