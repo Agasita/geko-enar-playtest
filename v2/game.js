@@ -1699,10 +1699,12 @@
     const shk = Math.max(G.shake, FXON ? FX.shake : 0); G.sx = (shk && !G.edit.on) ? (vr() - .5) * shk : 0;
     const sg = splitGeom();
     if (sg) drawSplit(sg); else {
+    const zm = FXON && !G.edit.on && G.mode === 'play' && Math.abs(FX.zoom - 1) > .0005; // 演出のカメラズーム(プレイ中だけ。HUDは かけない)
+    if (zm) { ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(FX.zoom, FX.zoom); ctx.translate(-W / 2, -H / 2); }
     drawBackground();
     if (G.edit.on) { ctx.fillStyle = (EXCEL && GFXX.hasFar && GFXX.hasFar(G.level)) ? 'rgba(11,18,38,.4)' : 'rgba(11,18,38,.63)'; ctx.fillRect(0, 0, W, H); } // 編集中: 背景だけ暗く。ブロックや仕掛けは、明るいまま
     drawWorld();
-    if (G.fog) drawFog(); }
+    if (G.fog) drawFog(); if (zm) ctx.restore(); }
     if (EXCEL) GFXX.frame(ctx, G, G.level, W, H);
     if (FXON && G.cleared && FX.config.enabled) { ctx.fillStyle = 'rgba(255,205,110,' + (Math.min(.13, G.clearT * .22) * Math.min(1, FX.config.intensity)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); } // 演出だけ: クリアで、画面が ほんのり あたたかい いろに
     const fl = Math.max(G.flash, FXON ? FX.flash : 0); if (fl > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, fl * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }

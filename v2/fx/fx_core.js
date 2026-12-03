@@ -11,6 +11,9 @@
     linear: (t) => t, inQuad: (t) => t * t, outQuad: (t) => 1 - (1 - t) * (1 - t),
     outCubic: (t) => 1 - Math.pow(1 - t, 3), inOutQuad: (t) => (t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
     outBack: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+    inCubic: (t) => t * t * t, inOutCubic: (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2), outQuart: (t) => 1 - Math.pow(1 - t, 4),
+    outExpo: (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t)), inBack: (t) => { const c = 1.70158; return (c + 1) * t * t * t - c * t * t; },
+    outElastic: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - .75) * 2.0944) + 1),
   };
   // 演出専用の乱数(シードできる。ゲームロジックの Math.random には さわらない)
   let rs = (Date.now() ^ 0x85EBCA6B) >>> 0;
@@ -24,7 +27,7 @@
     hooks: { hitstop() {}, tone() {}, noise() {} },   // hitstop = ゲーム時間を止める(ほかは 見た目・音だけ)
     shake: 0, flash: 0,                                // 画面の ゆれ・フラッシュの 現在値(描画側が 読む。演出時間で 減る)
     seed(n) { rs = n >>> 0; },
-    stats: { particles: 0, ripples: 0, timelines: 0, tweens: 0 },
+    stats: { particles: 0, ripples: 0, timelines: 0, tweens: 0, maxParticles: MAX_P, maxRipples: MAX_R },
     zoom: 1,                                   // 画面ズーム(描画側が 読む)。1 = なし
   };
   let P = [], free = [];            // 粒子(生きている / つかいまわし)
@@ -50,11 +53,11 @@
     let m = FX.events[event]; if (!m) return; if (!Array.isArray(m)) m = [m];
     for (const n of m) FX.play(n, at, opt);
   };
-  FX.play = function (name, at, opt) {
+  FX.play = function (name, at, opt, depth) {
     if (!FX.config.enabled || FX.config.intensity <= 0) return null;
     const pr = typeof name === 'string' ? FX.presets[name] : name; if (!pr || !pr.steps) return null;
     if (TL.length > 40) return null; // 演出の 積みすぎ(連打)を ふせぐ
-    const tl = { x: (at && at.x) || 0, y: (at && at.y) || 0, color: at && at.color, t: 0, steps: pr.steps.map(s => ({ s, done: false })), opt: opt || {} };
+    const tl = { x: (at && at.x) || 0, y: (at && at.y) || 0, color: at && at.color, t: 0, steps: pr.steps.map(s => ({ s, done: false })), opt: opt || {}, depth: depth || 0 };
     TL.push(tl); FX._run(tl, 0); return tl;
   };
   FX.reset = function () { // ステージの やりなおし・きりかえで、演出の 状態を ぜんぶ 初期化
@@ -88,7 +91,8 @@
         case 'flash': FX.flash = Math.max(FX.flash, (s.value === undefined ? .2 : s.value) * Math.min(1, I)); break;
         case 'hitstop': if (FX.config.allowHitstop) FX.hooks.hitstop((s.sec === undefined ? .06 : s.sec) * Math.min(1, I)); break; // ← ゲーム時間を止める唯一の step
         case 'ripple': if (R.length < MAX_R) R.push({ x: tl.x, y: tl.y, r0: s.from || 2, r1: (s.radius || 20) * (.6 + .4 * I), t: 0, dur: s.dur || .35, col: s.color === '@' || !s.color ? (tl.color || '#fff') : s.color, w: s.width || 1, ease: E[s.ease] || E.outCubic, fz: s.freeze !== false }); break;
-        case 'zoom': FX.zoom = 1; FX.tween(FX, { zoom: 1 + (s.amount || .05) * I }, (s.dur || .1) * .4, 'outQuad', () => FX.tween(FX, { zoom: 1 }, (s.dur || .1) * .6, 'inOutQuad')); break;
+        case 'zoom': FX.zoom = 1; FX.tween(FX, { zoom: 1 + (s.amount || .05) * I }, (s.dur || .1) * .4, s.ease || 'outQuad', () => FX.tween(FX, { zoom: 1 }, (s.dur || .1) * .6, 'inOutQuad')); break;
+        case 'call': if ((tl.depth || 0) < 3 && s.preset && FX.presets[s.preset]) { const c = FX.play(s.preset, { x: tl.x, y: tl.y, color: tl.color }, tl.opt, (tl.depth || 0) + 1); } break; // 別のプリセットを よぶ(入れ子。3段まで)
         case 'tone': FX.hooks.tone(s.f0 || 440, s.f1 || s.f0 || 440, s.dur || .1, s.wave || 'square', s.vol === undefined ? .05 : s.vol, s.pitchVar === undefined ? .04 : s.pitchVar); break;
         case 'noise': FX.hooks.noise(s.dur || .08, s.vol === undefined ? .04 : s.vol); break;
       }

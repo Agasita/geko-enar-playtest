@@ -59,6 +59,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
         <label>ブロック色 <input type="color" id="col" value="#B07A4F"></label>
       </div>
       <div class="row stat" id="stats"></div>
+      <div class="row"><canvas id="perf" width="240" height="40" style="border-radius:4px" title="緑: フレーム間隔(ms) / 黄: 演出の処理時間(ms) / 線: 16.7ms"></canvas><span class="hint" id="perfmsg"></span></div>
       <div id="bar"></div>
     </div>
     <div class="panel" style="margin-top:14px">
@@ -119,8 +120,9 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
     zoom: [['amount', 'ズーム量', 0, .15, .005, .03], ['dur', '秒', .05, .6, .01, .15]],
     tone: [['f0', '開始Hz', 60, 2400, 5, 440], ['f1', '終了Hz', 30, 2400, 5, 440], ['dur', '秒', .03, .6, .01, .1], ['vol', '音量', 0, .12, .005, .05], ['pitchVar', 'ピッチ揺れ', 0, .2, .005, .04]],
     noise: [['dur', '秒', .02, .5, .01, .08], ['vol', '音量', 0, .12, .005, .04]],
+    call: [],
   };
-  const NAMES = { particles: '粒子', shake: 'カメラシェイク', flash: 'フラッシュ', hitstop: 'ヒットストップ', ripple: '波紋', zoom: 'ズーム', tone: '音(ピッチ)', noise: 'ノイズ音' };
+  const NAMES = { call: 'プリセットを呼ぶ', particles: '粒子', shake: 'カメラシェイク', flash: 'フラッシュ', hitstop: 'ヒットストップ', ripple: '波紋', zoom: 'ズーム', tone: '音(ピッチ)', noise: 'ノイズ音' };
   const EXTRA = { particles: ['colors', '色 (カンマ区切り。@ = ブロック色)'], ripple: ['color', '色 (@ = ブロック色)'], tone: ['wave', '波形'] };
 
   // ---- 音(ゲームと おなじ つくり) ----
@@ -145,17 +147,29 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
     let dt = raw * ts;
     const frozen = hitstop > 0; if (frozen) hitstop -= raw;      // ヒットストップ = ゲーム時間だけが 止まる(ここでは ブロックの 消えるタイマー)
     playT += raw * ts; { const ph = document.getElementById('ph'); if (ph) { ph.style.display = playT <= tbSpan ? '' : 'none'; ph.style.left = (playT / tbSpan * 100) + '%'; } }
-    FX.update(dt, frozen); if (!frozen && blockHide > 0) blockHide -= dt;
+    const t0 = performance.now(); FX.update(dt, frozen); if (!frozen && blockHide > 0) blockHide -= dt;
     if ($('#loop').checked) { loopT += raw; if (loopT > 1.6) fire(); }
     ctx.save(); const z = FX.zoom; ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2 + (FX.shake ? (Math.random() - .5) * FX.shake : 0), -H / 2);
-    scene(); FX.draw(ctx, 0, 0); ctx.restore();
+    scene(); const t1 = performance.now(); FX.draw(ctx, 0, 0); perfPush(performance.now() - t1 + (t1 - t0), raw); ctx.restore();
     if (FX.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, FX.flash * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
+    perfDraw();
     $('#stats').textContent = 'FPS ' + fps + '　粒子 ' + FX.stats.particles + '　波紋 ' + FX.stats.ripples + '　再生中 ' + FX.stats.timelines + '　Tween ' + FX.stats.tweens;
   }
 
   // ---- エディタUI ----
   const steps = () => data.presets[cur].steps;
   // ---- 元に戻す / やり直す: 編集のたびに 全体を スナップショット(render のたびに、変わっていれば 積む) ----
+  // ---- 負荷の見える化: 演出の1フレームあたりの時間(ms)の折れ線、粒の上限への近さ ----
+  const perf = [], fct = []; let perfMax = 0;
+  function perfPush(ms, raw) { perf.push(ms); fct.push(raw * 1000); if (perf.length > 120) { perf.shift(); fct.shift(); } perfMax = Math.max(0, ...perf); }
+  function perfDraw() {
+    const c = $('#perf'); if (!c) return; const g = c.getContext('2d'), w = c.width, h = c.height; g.clearRect(0, 0, w, h); g.fillStyle = '#1a2138'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#3a4668'; const y16 = h - 16.7 / 33 * h; g.beginPath(); g.moveTo(0, y16); g.lineTo(w, y16); g.stroke();
+    g.strokeStyle = '#9BD28A'; g.beginPath(); fct.forEach((v, i) => { const x = i / 120 * w, y = h - Math.min(1, v / 33) * h; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    g.strokeStyle = '#E8B14A'; g.beginPath(); perf.forEach((v, i) => { const x = i / 120 * w, y = h - Math.min(1, v / 4) * h; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    const pc = FX.stats.particles / FX.stats.maxParticles, avg = perf.length ? perf.reduce((a, b) => a + b, 0) / perf.length : 0;
+    const e = $('#perfmsg'); e.textContent = '演出の処理 平均 ' + avg.toFixed(2) + 'ms / 最大 ' + perfMax.toFixed(2) + 'ms(16.7msが60FPSの枠)　粒 ' + Math.round(pc * 100) + '%(上限 ' + FX.stats.maxParticles + ')'; e.style.color = (pc > .7 || avg > 2) ? '#ff9b9b' : '';
+  }
   let tbSpan = 1.2, playT = 99;
   const lenOf = (s) => s.type === 'particles' ? (Array.isArray(s.life) ? s.life[1] : (s.life || .5)) : s.type === 'hitstop' ? (s.sec || .05) : (s.type === 'shake' || s.type === 'flash') ? .12 : (s.dur || (s.type === 'ripple' ? .35 : .1));
   const canResize = (s) => s.type === 'particles' || s.type === 'hitstop' || 'dur' in s || s.type === 'ripple' || s.type === 'zoom' || s.type === 'tone' || s.type === 'noise';
@@ -204,10 +218,21 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
       else { const t = document.createElement('input'); t.size = 30; t.value = ex[0] === 'colors' ? (s.colors || ['@']).join(',') : (s.color || '@'); t.onchange = () => { if (ex[0] === 'colors') s.colors = t.value.split(',').map(x => x.trim()).filter(Boolean); else s.color = t.value.trim(); render(); fire(); }; w.append(t); }
       d.append(w);
     }
+    if (s.type === 'ripple' || s.type === 'zoom') { // イージング(動きの 加速・減速のしかた)
+      const w = document.createElement('span'); w.className = 'prm'; const l = document.createElement('label'); l.textContent = 'イージング'; const sl = document.createElement('select');
+      Object.keys(FX.ease).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = EASE_JA[k] || k; sl.append(o); }); sl.value = s.ease || (s.type === 'ripple' ? 'outCubic' : 'outQuad');
+      sl.onchange = () => { s.ease = sl.value; render(); fire(); }; const cvv = document.createElement('canvas'); cvv.width = 40; cvv.height = 24; cvv.style.cssText = 'background:#1a2138;border-radius:3px;vertical-align:middle'; const g = cvv.getContext('2d'); g.strokeStyle = '#70AD47'; g.beginPath(); const f = FX.ease[sl.value]; for (let x = 0; x <= 36; x++) { const y = 20 - f(x / 36) * 16; x ? g.lineTo(2 + x, y) : g.moveTo(2, y); } g.stroke(); w.append(l, sl, cvv); d.append(w);
+    }
+    if (s.type === 'call') {
+      const w = document.createElement('span'); w.className = 'prm'; const l = document.createElement('label'); l.textContent = 'よぶ プリセット'; const sl = document.createElement('select');
+      Object.keys(data.presets).filter(k => k !== cur).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = k + (data.presets[k].label ? '（' + data.presets[k].label + '）' : ''); sl.append(o); }); if (s.preset) sl.value = s.preset; else if (sl.value) s.preset = sl.value;
+      sl.onchange = () => { s.preset = sl.value; render(); fire(); }; w.append(l, sl); d.append(w);
+    }
     return d;
   }
+  const EASE_JA = { linear: '一定', inQuad: 'ゆっくり→はやく', outQuad: 'はやく→ゆっくり', outCubic: 'はやく→ゆっくり(強)', inOutQuad: 'ゆっくり→はやく→ゆっくり', outBack: 'いきおいあまる', inCubic: 'ゆっくり→はやく(強)', inOutCubic: 'ゆっくり→はやく→ゆっくり(強)', outQuart: 'ぐっと→ふわっと', outExpo: 'ぱっと→ぴたっと', inBack: 'ひいてから', outElastic: 'ぷるぷる' };
   function addOptions() { const a = $('#addt'); for (const k in NAMES) { const o = document.createElement('option'); o.value = k; o.textContent = NAMES[k]; a.append(o); } }
-  const defStep = (type) => { const s = { at: 0, type }; for (const [k, , , , , def] of SCHEMA[type]) s[k] = JSON.parse(JSON.stringify(def)); if (type === 'particles') s.colors = ['@', '#fff']; if (type === 'tone') s.wave = 'square'; return s; };
+  const defStep = (type) => { const s = { at: 0, type }; for (const [k, , , , , def] of SCHEMA[type]) s[k] = JSON.parse(JSON.stringify(def)); if (type === 'particles') s.colors = ['@', '#fff']; if (type === 'call') s.preset = Object.keys(data.presets).find(k => k !== cur) || ''; if (type === 'tone') s.wave = 'square'; return s; };
   const uniq = (base) => { let n = base, i = 2; while (data.presets[n]) n = base + i++; return n; };
   function setMsg(t, ok) { const m = $('#jmsg'); m.textContent = t; m.style.color = ok === false ? '#ff9b9b' : '#9BD28A'; }
 
