@@ -24,12 +24,11 @@
   }[K];
 
   // 8×8 の 9分割のもと。四すみは 角を 1ドット欠く。H=ひかり(上・左) S=かげ(下・右) F=おもて O=ふち。inv=へこみ
-  // 10×10。ふち1ドット+ひかり/かげ2ドット(あつみ)。四すみは角を 1ドット欠く。もとの 9分割は slice=4
+  // 10×10。ふち1ドット+ひかり/かげ2ドット(あつみ)。四すみも ふちが つながる(角を 欠かない)。9分割は slice=4
   function nine(c) {
     const N = 10, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d');
     const OO = c.O || SKIN.O;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const cor = (x === 0 || x === N - 1) && (y === 0 || y === N - 1); if (cor) continue;
       const d = [y, N - 1 - y, x, N - 1 - x], m = Math.min(d[0], d[1], d[2], d[3]); let col;
       if (m === 0) col = OO;
       else if (m <= 2) { const side = d.indexOf(m); col = side === 0 || side === 2 ? c.H : c.S; } // 上・左=ひかり、下・右=かげ(同点は 上・下が かち)
@@ -74,13 +73,16 @@
   R('body.px #lpane', 'border-right:' + s3 + ' solid ' + S.O + '!important;');
   R('body.px #pane', 'border-left:' + s3 + ' solid ' + S.O + '!important;');
   R('@media (orientation:portrait){body.px #pane', 'border-left:0!important;border-top:' + s3 + ' solid ' + S.O + '!important;}');
+  R('@media (orientation:portrait){body.px #lpane', 'background:none!important;background-image:none!important;border:0!important;box-shadow:none!important;}');
   R('body.px .rb-group', 'border-right:' + s1 + ' solid ' + S.line + '!important;border-left-color:' + S.line + '!important;');
   R('body.px .rb-cap', 'color:' + S.sub + ';');
+  R('body.px .rb-group', 'padding:0 calc(var(--s)*2px)!important;gap:calc(var(--s)*2px)!important;');
+  R('body.px #rb-g-mode .rb-cap', 'display:none!important;');
   R('body.px:not(.menu) #sheet', 'box-shadow:0 0 0 ' + s1 + ' ' + S.O + ',0 0 0 calc(var(--s)*2px) ' + S.hi + ';z-index:3;');
   R(BTN, raised(B, 1) + 'color:' + S.ink + ';');
   R(BTN.split(',').map((x) => x + ':active').join(',') + ',body.px #lpad button.on,body.px #pane #touch button.on,body.px .rb-btn.on,body.px .lb.on', raised(BP) + 'color:' + S.ink + ';');
   R(PRI, raised(P, 1) + 'color:' + S.priInk + '!important;');
-  R(PRI.split(',').map((x) => x + ':active').join(','), raised(PP) + 'color:' + S.priInk + '!important;');
+  R(PRI.split(',').map((x) => x + ':active,' + x + '.on').join(','), raised(PP) + 'color:' + S.priInk + '!important;');
   R('body.px #tools button.sel small', 'color:' + S.priInk + ';');
   R('body.px #btn-xpl.on,body.px #rb-xpl.on,body.px #lb-xpl.on', 'filter:brightness(1.12) saturate(1.2);');
   R('body.px kbd', 'background:none!important;font-size:.7em;opacity:.7;');
@@ -104,12 +106,12 @@
   // パネルの ほそかな ドットの もよう(2ドットの 市松)。紙のような ざらつき
   { const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d'); g.fillStyle = K === 'as' ? 'rgba(255,255,255,.045)' : 'rgba(0,0,0,.03)'; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1);
     R('body.px #lpane,body.px #pane,body.px #ribbon', 'background-image:url(' + c.toDataURL() + ')!important;background-size:calc(var(--s)*2px) calc(var(--s)*2px)!important;image-rendering:pixelated;'); }
-  R('body.px .rb-btn', 'padding:0 calc(var(--s)*.5px)!important;letter-spacing:0!important;height:calc(var(--s)*16px)!important;margin-bottom:' + s2 + ';');
+  R('body.px .rb-btn', 'padding:0 calc(var(--s)*1px)!important;letter-spacing:0!important;height:calc(var(--s)*20px)!important;margin-bottom:' + s2 + ';display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;');
   R('@media (orientation:portrait){body.px .rb-group.rb-right .rb-items', 'flex-wrap:wrap!important;gap:calc(var(--s)*2px) calc(var(--s)*3px)!important;}');
-  R('@media (orientation:portrait){body.px .rb-btn', 'flex:1 1 28%!important;height:calc(var(--s)*17px)!important;}');
-  R('body.px #tools button', 'min-height:calc(var(--s)*15px)!important;margin-bottom:' + s2 + ';');
-  R('body.px #tabs button,body.px #editfoot button', 'min-height:calc(var(--s)*14px)!important;margin-bottom:' + s2 + ';');
-  R('body.px #pane #touch .b-jump', 'font-size:calc(var(--s)*7px)!important;');
+  R('@media (orientation:portrait){body.px .rb-btn', 'flex:1 1 28%!important;}');
+  R('body.px .lb', 'display:flex;align-items:center;justify-content:center;height:calc(var(--s)*20px)!important;margin-bottom:' + s2 + ';white-space:nowrap;');
+  R('body.px #tools button', 'min-height:calc(var(--s)*18px)!important;margin-bottom:' + s2 + ';');
+  R('body.px #tabs button,body.px #editfoot button', 'min-height:calc(var(--s)*18px)!important;margin-bottom:' + s2 + ';');
   // ドットフォント(DotGothic16 / SIL OFL)。16pxの ばいすうで くっきり。プレイ画面の UIだけ
   css = '@font-face{font-family:"DotGothic16";src:url(assets/fonts/DotGothic16-Regular.ttf) format("truetype");font-display:swap}' + String.fromCharCode(10) + css;
   const PF = 'body.px #ribbon,body.px #lpane,body.px #pane,body.px #toast,body.px #ribbon *,body.px #lpane *,body.px #pane *';
@@ -117,6 +119,37 @@
   R('body.px .rb-btn,body.px .lb,body.px #tools button,body.px #tabs button,body.px #editfoot button,body.px #ribbon b,body.px .rb-cap,body.px #pane #edithelp,body.px #pane #keyhelp', 'font-size:16px!important;line-height:1.1;');
   R('body.px .rb-btn,body.px .lb,body.px #tools button,body.px #tabs button,body.px #editfoot button,body.px #ribbon b,body.px .rb-cap,body.px #pane #edithelp,body.px #pane #keyhelp', 'font-size:max(16px,round(down,calc(var(--s)*5.4px),16px))!important;');
   R('body.px #pane #edithelp', 'border:' + s1 + ' solid ' + S.O + '!important;background:' + S.note + '!important;color:#262626!important;box-shadow:' + s1 + ' ' + s1 + ' 0 ' + S.O + '!important;');
+
+  // ===== ドット文字(ゲームの 10px・12px の ビットマップ文字 font_ja.js)。1ドット = ゲームの1ドット(--s px)で、ゲーム画面と ドットが そろう =====
+  const FJ = window.FONT_JA, gl = {}; let gn = 0, gsheet = null;
+  function glyph(ch, size) { // {cls,w} を かえす(ない文字は null)
+    const key = size + ch; if (key in gl) return gl[key]; const hex = FJ && FJ[size] && FJ[size][ch]; if (!hex) return (gl[key] = null);
+    const rows = []; for (let k = 0; k < hex.length; k += 3) rows.push(parseInt(hex.substr(k, 3), 16));
+    const ascii = ch.charCodeAt(0) < 0x250; let x0 = 2, x1 = 12;
+    if (ch === ' ') { x0 = 0; x1 = 3; } else if (ascii) { let mn = 12, mx = -1; for (const r of rows) for (let b = 0; b < 12; b++) if ((r >> (11 - b)) & 1) { mn = Math.min(mn, b); mx = Math.max(mx, b); } if (mx < 0) { mn = 0; mx = 2; } x0 = mn; x1 = mx + 1; }
+    const w = x1 - x0 + 1, h = rows.length, mk = (col) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = col;
+      rows.forEach((r, y) => { for (let b = x0; b < x1; b++) if ((r >> (11 - b)) & 1) g.fillRect(b - x0, y, 1, 1); }); return 'url(' + c.toDataURL() + ')'; };
+    const cls = 'pg' + (gn++);
+    if (!gsheet) { const el = document.createElement('style'); el.id = 'px-glyphs'; document.head.append(el); gsheet = el.sheet; }
+    gsheet.insertRule('.' + cls + '{width:calc(var(--s)*' + w + 'px);height:calc(var(--s)*' + h + 'px);--a:' + mk(S.ink) + ';--b:' + mk(S.priInk) + ';--c:' + mk(S.sub) + ';--d:' + mk('#262626') + '}', gsheet.cssRules.length);
+    return (gl[key] = { cls, w });
+  }
+  R('body.px .pc', 'display:inline-block;vertical-align:top;background:no-repeat 0 0/100% 100%;image-rendering:pixelated;background-image:var(--a);margin-bottom:calc(var(--s)*1px);');
+  R(PRI.split(',').map((x) => x + ' .pc').join(','), 'background-image:var(--b);');
+  R('body.px .rb-cap .pc', 'background-image:var(--c);');
+  R('body.px #pane #edithelp .pc', 'background-image:var(--d);');
+  R('body.px #pane #edithelp,body.px .rb-cap,body.px #pane #keyhelp', 'line-height:1!important;');
+  const SKIPP = '.hp,.sg,kbd,script,style,i.g';
+  function pixelize() {
+    if (!FJ) return;
+    const w = document.createTreeWalker(document.querySelector('#game') || document.body, NodeFilter.SHOW_TEXT), list = []; let n;
+    while ((n = w.nextNode())) { const par = n.parentElement; if (!par || !par.closest('#ribbon,#lpane,#pane') || par.closest(SKIPP) || par.classList.contains('pc')) continue; if (n.textContent.replace(/\s+/g, '') === '') continue; list.push(n); }
+    for (const t of list) {
+      const par = t.parentElement, size = 10, str = t.textContent.replace(/\s+/g, ' '), fr = document.createDocumentFragment(); let ok = true;
+      for (const ch of str) { const g = glyph(ch, size); if (!g) { ok = false; break; } const i = document.createElement('i'); i.className = 'pc ' + g.cls; fr.append(i); }
+      if (ok) { if (!par.hasAttribute('aria-label') && !par.closest('[aria-label]')) par.setAttribute('aria-label', str.trim()); t.replaceWith(fr); }
+    }
+  }
 
   const st = document.createElement('style'); st.id = 'px-skin'; st.textContent = css;
   document.head.append(st);
@@ -133,7 +166,7 @@
       const i = document.createElement('i'); i.className = 'g'; i.dataset.g = key; b.insertBefore(i, t); t.textContent = rest ? ' ' + rest.trim() : '';
     });
   }
-  const start = () => { fix(); const mo = new MutationObserver(() => { mo.disconnect(); fix(); mo.observe(document.body, { childList: true, subtree: true }); }); mo.observe(document.body, { childList: true, subtree: true }); };
+  const start = () => { const run = () => { fix(); pixelize(); }; run(); const o = { childList: true, subtree: true, characterData: true }; const mo = new MutationObserver(() => { mo.disconnect(); run(); mo.observe(document.body, o); }); mo.observe(document.body, o); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   window.UISKIN = { skin: K };
 })();
