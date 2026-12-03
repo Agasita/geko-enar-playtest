@@ -171,6 +171,15 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
     const c0 = clr(H0), c1 = clr(H1); V.S = { off: c0, on: c1 };
     add('S ステージクリア演出: ON/OFFで毎フレームの状態が一致(クリアの瞬間も同じ)、ONでは演出イベントが1回', c0.cleared && c1.cleared && c0.h === c1.h && c0.at === c1.at && c1.ev === 1 && c0.ev === 0, V.S);
 
+    // --- V: 演出バリエーション(結合・着地・クリア の すべての プリセット)を ひとつずつ ONにしても、ロジックは OFF と 完全一致 ---
+    { const pres = H1.w.FX_DATA.presets, byEv = {}; for (const k in pres) { const e = pres[k].event; if (e) (byEv[e] = byEv[e] || []).push(k); }
+      const withPreset = (ev, name, fn) => { const FXm = H1.w.FX, o = JSON.parse(JSON.stringify(H1.w.FX_DATA)); o.events[ev] = name; FXm.load(o); try { return fn(); } finally { FXm.load(H1.w.FX_DATA); } };
+      const vr = { merge: {}, land: {}, clear: {} }; let vOk = true, vBad = [];
+      for (const k of byEv['block.merge'] || []) { const r = withPreset('block.merge', k, () => mrg(H1)); const ok = r.h === m0.h && r.ev === 1; vr.merge[k] = ok; if (!ok) { vOk = false; vBad.push(k); } }
+      for (const k of byEv['stage.clear'] || []) { const r = withPreset('stage.clear', k, () => clr(H1)); const ok = r.h === c0.h && r.ev === 1 && r.at === c0.at; vr.clear[k] = ok; if (!ok) { vOk = false; vBad.push(k); } }
+      for (const k of byEv['ener.land'] || []) { let ok = true; for (let i = 0; i < 3; i++) { start(H0, i, 99 + i); const a = djb(scripted(H0, 300).seq.join(String.fromCharCode(10))); const b = withPreset('ener.land', k, () => { start(H1, i, 99 + i); return djb(scripted(H1, 300).seq.join(String.fromCharCode(10))); }); if (a !== b) ok = false; } vr.land[k] = ok; if (!ok) { vOk = false; vBad.push(k); } }
+      V.V = vr; add('V 演出バリエーション(結合・着地・クリア、全プリセット): どれを ONにしても ロジックは OFFと完全一致(結合・クリアは イベント1回)', vOk && (byEv['block.merge'] || []).length >= 3 && (byEv['ener.land'] || []).length >= 3 && (byEv['stage.clear'] || []).length >= 3, vOk ? vr : { bad: vBad }); }
+
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
     { // G1: ステージ開始のながい停止(紹介画面)中の入力

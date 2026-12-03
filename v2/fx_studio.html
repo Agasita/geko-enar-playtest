@@ -37,6 +37,14 @@ input[type=number]{width:64px}
 textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-space:pre}
 .stat{color:var(--sub);font-variant-numeric:tabular-nums}
 .hint{color:var(--sub);font-size:12px}
+#cat .ev{margin:10px 0 4px;font-weight:700;color:#cfe}
+#cat .cards{display:flex;gap:8px;flex-wrap:wrap}
+#cat .card{width:200px;border:1px solid var(--ln);border-radius:8px;padding:8px;background:#1f2740;display:flex;flex-direction:column;gap:4px}
+#cat .card.cur{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac) inset}
+#cat .card .nm{font-weight:700}#cat .card .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:9px;background:#34406a;color:#cfe;margin-left:4px;font-weight:400}
+#cat .card .ds{color:var(--sub);font-size:12px;min-height:50px}
+#cat .card .bt{display:flex;gap:4px;flex-wrap:wrap}#cat .card .bt button{padding:2px 7px;font-size:12px}
+#cat .card .use{font-size:11px;color:#9BD28A}
 </style>
 </head>
 <body>
@@ -57,10 +65,16 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
         <label>強度 <input type="range" id="int" min="0" max="2" step="0.05" value="1"> <span id="intv">1.00</span></label>
         <label>速度 <input type="range" id="ts" min="0.1" max="1" step="0.05" value="1"> <span id="tsv">1.00</span></label>
         <label>ブロック色 <input type="color" id="col" value="#B07A4F"></label>
+        <label title="着地の演出の強さ(0 ふわっ 〜 1 どすん)">着地の強さ <input type="range" id="pw" min="0" max="1" step="0.05" value="0.5"> <span id="pwv">0.50</span></label>
       </div>
       <div class="row stat" id="stats"></div>
       <div class="row"><canvas id="perf" width="240" height="40" style="border-radius:4px" title="緑: フレーム間隔(ms) / 黄: 演出の処理時間(ms) / 線: 16.7ms"></canvas><span class="hint" id="perfmsg"></span></div>
       <div id="bar"></div>
+    </div>
+    <div class="panel" id="cat" style="margin-top:14px">
+      <b>演出カタログ（イベントごとの バリエーション）</b>
+      <div class="row"><button class="pri" id="cat-use" title="いまの 選びかた(各イベントで ✔使う にした演出)を ブラウザに保存し、ゲームで つかう設定を ONにする">💾 この選びかたを ゲームで使う</button><span class="hint">カードの ▶ で 再生 / 🎮 で 本物のゲームで 再生 / ✔ で そのイベントの 演出に 決める / ✎ で 下の編集欄へ</span></div>
+      <div id="catbody"></div>
     </div>
     <div class="panel" style="margin-top:14px">
       <b>ゲームで試す（本物のブロック・エナー・背景）</b>
@@ -106,7 +120,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   'use strict';
   const $ = (s) => document.querySelector(s);
   const W = 288, H = 180, cv = $('#stage'), ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
-  const BLOCK = { x: 144, y: 118 };           // ステージ中央の ブロック(16×16)
+  const BLOCK = { x: 144, y: 128 };           // ステージ中央の ブロック(16×16)
   const KEY = 'fx_studio_data';
   const DEFAULT = JSON.parse(JSON.stringify(window.FX_DATA));
   let data = JSON.parse(JSON.stringify(DEFAULT)), cur = Object.keys(data.presets)[0];
@@ -121,23 +135,30 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
     tone: [['f0', '開始Hz', 60, 2400, 5, 440], ['f1', '終了Hz', 30, 2400, 5, 440], ['dur', '秒', .03, .6, .01, .1], ['vol', '音量', 0, .12, .005, .05], ['pitchVar', 'ピッチ揺れ', 0, .2, .005, .04]],
     noise: [['dur', '秒', .02, .5, .01, .08], ['vol', '音量', 0, .12, .005, .04]],
     call: [],
+    wave: [['radius', '半径(マス)', 1, 60, 1, 6], ['speed', '広がる速さ(マス/秒)', 2, 60, 1, 20], ['dur', '1マスの光る秒', .1, 1.5, .01, .35], ['alpha', '濃さ', 0, 1, .05, .5]],
+    frame: [['w', '幅(マス)', 1, 8, 1, 1], ['h', '高さ(マス)', 1, 8, 1, 1], ['dur', '秒', .1, 2, .01, .5], ['grow', 'ひろがる(px)', 0, 30, 1, 0], ['move', '動く秒', 0, 1, .01, 0]],
+    tint: [['alpha', '濃さ', 0, .3, .01, .1], ['in', 'そまる秒', .05, 2, .05, .3], ['hold', 'そのまま(秒)', 0, 4, .1, 1], ['out', 'もどる秒', .1, 2, .05, .6]],
+    squash: [['amount', 'つぶれ量', 0, .5, .01, .25], ['dur', '秒', .1, 1, .01, .4]],
   };
-  const NAMES = { call: 'プリセットを呼ぶ', particles: '粒子', shake: 'カメラシェイク', flash: 'フラッシュ', hitstop: 'ヒットストップ', ripple: '波紋', zoom: 'ズーム', tone: '音(ピッチ)', noise: 'ノイズ音' };
-  const EXTRA = { particles: ['colors', '色 (カンマ区切り。@ = ブロック色)'], ripple: ['color', '色 (@ = ブロック色)'], tone: ['wave', '波形'] };
+  const NAMES = { call: 'プリセットを呼ぶ', wave: 'セルの波(マスが順に光る)', frame: 'セル選択枠(ありの行進)', tint: '画面の色あい', squash: 'エナーのつぶれ', particles: '粒子', shake: 'カメラシェイク', flash: 'フラッシュ', hitstop: 'ヒットストップ', ripple: '波紋', zoom: 'ズーム', tone: '音(ピッチ)', noise: 'ノイズ音' };
+  const EXTRA = { wave: ['color', '色'], frame: ['color', '色'], tint: ['color', '色'], particles: ['colors', '色 (カンマ区切り。@ = ブロック色)'], ripple: ['color', '色 (@ = ブロック色)'], tone: ['wave', '波形'] };
 
   // ---- 音(ゲームと おなじ つくり) ----
   let ac = null; const audio = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = false; } } if (ac && ac.state === 'suspended') ac.resume(); return ac; };
   FX.bind({
+    isBlock(tx, ty) { return ty >= 9 || (tx === BLOCK.x / 16 && ty === BLOCK.y / 16 && blockHide <= 0); }, // Studioの 仮のステージ: 地面(9行目から)とブロック
     hitstop(s) { hitstop = Math.max(hitstop, s); },
     tone(f0, f1, d, w, v, pv) { const a = audio(); if (!a) return; const j = 1 + (Math.random() - .5) * 2 * pv, o = a.createOscillator(), g = a.createGain(), t = a.currentTime; o.type = w || 'square'; o.frequency.setValueAtTime(f0 * j, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1 * j), t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + .02); },
     noise(d, v) { const a = audio(); if (!a) return; const b = a.createBuffer(1, Math.max(1, a.sampleRate * d), a.sampleRate), x = b.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length); const s = a.createBufferSource(), g = a.createGain(); g.gain.value = v; s.buffer = b; s.connect(g); g.connect(a.destination); s.start(); },
   });
 
   // ---- プレビュー ----
-  const fire = (x, y) => { FX.reset(); FX.load(data); blockHide = .3; FX.play(cur, { x: x === undefined ? BLOCK.x + 8 : x, y: y === undefined ? BLOCK.y + 8 : y, color: $('#col').value }); loopT = 0; playT = 0; };
+  const pwv = () => parseFloat($('#pw').value);
+  const evOf = () => (data.presets[cur] && data.presets[cur].event) || Object.keys(data.events).find(e => [].concat(data.events[e]).includes(cur)) || '';
+  const fire = (x, y) => { FX.reset(); FX.load(data); blockHide = .3; FX.play(cur, { x: x === undefined ? BLOCK.x + 8 : x, y: y === undefined ? (evOf() === 'ener.land' ? 145 : BLOCK.y + 8) : y, color: $('#col').value }, { power: pwv() }); loopT = 0; playT = 0; };
   function scene() {
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#9fd3f2'); g.addColorStop(1, '#d9eefb'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    for (let x = 0; x < W; x += 16) { ctx.fillStyle = '#7a5530'; ctx.fillRect(x, 134, 16, 46); ctx.fillStyle = '#5FAE3F'; ctx.fillRect(x, 134, 16, 3); ctx.fillStyle = '#5b3d20'; ctx.fillRect(x, 134 + 15, 16, 1); ctx.fillRect(x + 15, 137, 1, 43); }
+    for (let x = 0; x < W; x += 16) { ctx.fillStyle = '#7a5530'; ctx.fillRect(x, 144, 16, 36); ctx.fillStyle = '#5FAE3F'; ctx.fillRect(x, 144, 16, 3); ctx.fillStyle = '#5b3d20'; ctx.fillRect(x, 144 + 15, 16, 1); ctx.fillRect(x + 15, 147, 1, 33); }
     if (blockHide <= 0) { const c = $('#col').value; ctx.fillStyle = c; ctx.fillRect(BLOCK.x, BLOCK.y, 16, 16); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(BLOCK.x, BLOCK.y, 16, 2); ctx.fillRect(BLOCK.x, BLOCK.y, 2, 16); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(BLOCK.x, BLOCK.y + 14, 16, 2); ctx.fillRect(BLOCK.x + 14, BLOCK.y, 2, 16); }
   }
   let last = performance.now(), fpsN = 0, fpsT = 0, fps = 0;
@@ -171,7 +192,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
     const e = $('#perfmsg'); e.textContent = '演出の処理 平均 ' + avg.toFixed(2) + 'ms / 最大 ' + perfMax.toFixed(2) + 'ms(16.7msが60FPSの枠)　粒 ' + Math.round(pc * 100) + '%(上限 ' + FX.stats.maxParticles + ')'; e.style.color = (pc > .7 || avg > 2) ? '#ff9b9b' : '';
   }
   let tbSpan = 1.2, playT = 99;
-  const lenOf = (s) => s.type === 'particles' ? (Array.isArray(s.life) ? s.life[1] : (s.life || .5)) : s.type === 'hitstop' ? (s.sec || .05) : (s.type === 'shake' || s.type === 'flash') ? .12 : (s.dur || (s.type === 'ripple' ? .35 : .1));
+  const lenOf = (s) => s.type === 'particles' ? (Array.isArray(s.life) ? s.life[1] : (s.life || .5)) : s.type === 'hitstop' ? (s.sec || .05) : (s.type === 'shake' || s.type === 'flash') ? .12 : s.type === 'wave' ? Math.max(s.radius || 6, s.radiusY || 0) / (s.speed || 20) + (s.dur || .35) : s.type === 'tint' ? (s.in || .3) + (s.hold || 1) + (s.out || .6) : s.type === 'call' ? .2 : (s.dur || (s.type === 'ripple' ? .35 : .1));
   const canResize = (s) => s.type === 'particles' || s.type === 'hitstop' || 'dur' in s || s.type === 'ripple' || s.type === 'zoom' || s.type === 'tone' || s.type === 'noise';
   function setLen(s, v) { if (s.type === 'particles') { const l = Array.isArray(s.life) ? s.life : [s.life || .3, s.life || .5]; l[1] = Math.max(l[0], v); s.life = l; } else if (s.type === 'hitstop') s.sec = v; else s.dur = v; }
   const hist = []; let hp = -1, inUndo = false;
@@ -179,8 +200,29 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   function undoBtns() { const u = $('#undo'), r = $('#redo'); if (u) { u.disabled = hp <= 0; r.disabled = hp >= hist.length - 1; } }
   function goHist(n) { if (n < 0 || n >= hist.length) return; hp = n; const h = JSON.parse(hist[hp]); data = JSON.parse(h.d); cur = data.presets[h.cur] ? h.cur : Object.keys(data.presets)[0]; inUndo = true; render(); inUndo = false; FX.load(data); undoBtns(); fire(); setMsg(n < hist.length - 1 ? '元に戻しました' : '最新の状態です'); }
   const undo = () => goHist(hp - 1), redo = () => goHist(hp + 1);
+  const EVENT_JA = { 'block.merge': 'ブロック結合', 'ener.land': 'エナーの着地', 'stage.clear': 'ステージクリア', 'block.break': 'ブロック破壊' };
+  function renderCatalog() {
+    const box = $('#catbody'); if (!box) return; box.innerHTML = ''; const groups = {};
+    for (const k in data.presets) { const ev = data.presets[k].event || ''; (groups[ev] = groups[ev] || []).push(k); }
+    const order = [...Object.keys(EVENT_JA).filter(e => groups[e]), ...Object.keys(groups).filter(e => !EVENT_JA[e])];
+    for (const ev of order) {
+      const h = document.createElement('div'); h.className = 'ev'; h.textContent = (EVENT_JA[ev] || ev || 'その他') + (ev ? '  (' + ev + ')' : ''); box.append(h);
+      const cards = document.createElement('div'); cards.className = 'cards';
+      for (const k of groups[ev]) {
+        const p = data.presets[k], used = ev && [].concat(data.events[ev] || []).includes(k), c = document.createElement('div'); c.className = 'card' + (k === cur ? ' cur' : '');
+        c.innerHTML = '<div class="nm"></div><div class="ds"></div><div class="bt"></div>'; c.querySelector('.nm').textContent = p.label || k; if (p.style) { const g = document.createElement('span'); g.className = 'tag'; g.textContent = p.style; c.querySelector('.nm').append(g); } c.querySelector('.ds').textContent = p.desc || '';
+        const bt = c.querySelector('.bt'), mk = (txt, title, fn) => { const b = document.createElement('button'); b.textContent = txt; b.title = title; b.onclick = fn; bt.append(b); };
+        mk('▶', 'Studioで再生', () => { audio(); cur = k; render(); fire(); });
+        mk('🎮', '本物のゲームで再生(左右に ならべて くらべるも できる)', () => { audio(); cur = k; render(); $('#lab-play').click(); });
+        if (ev) mk(used ? '✔使用中' : '✔使う', 'このイベントで、この演出を つかう', () => { data.events[ev] = k; render(); setMsg('「' + (EVENT_JA[ev] || ev) + '」は「' + (p.label || k) + '」に しました(保存して「ゲームで使う」で ゲームに はんえい)'); });
+        mk('✎', '下の編集欄で 調整する', () => { cur = k; render(); fire(); document.getElementById('steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+        cards.append(c);
+      }
+      box.append(cards);
+    }
+  }
   function render() {
-    snap();
+    snap(); renderCatalog();
     const sel = $('#sel'); sel.innerHTML = ''; for (const k in data.presets) { const o = document.createElement('option'); o.value = k; o.textContent = k + (data.presets[k].label ? '（' + data.presets[k].label + '）' : ''); sel.append(o); } sel.value = cur;
     $('#label').value = data.presets[cur].label || ''; $('#evt').value = Object.keys(data.events).filter(e => [].concat(data.events[e]).includes(cur)).join(', ');
     const box = $('#steps'); box.innerHTML = '';
@@ -218,9 +260,21 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
       else { const t = document.createElement('input'); t.size = 30; t.value = ex[0] === 'colors' ? (s.colors || ['@']).join(',') : (s.color || '@'); t.onchange = () => { if (ex[0] === 'colors') s.colors = t.value.split(',').map(x => x.trim()).filter(Boolean); else s.color = t.value.trim(); render(); fire(); }; w.append(t); }
       d.append(w);
     }
-    if (s.type === 'ripple' || s.type === 'zoom') { // イージング(動きの 加速・減速のしかた)
+    const mkSel = (label, opts, get, set) => { const w = document.createElement('span'); w.className = 'prm'; const l = document.createElement('label'); l.textContent = label; const sl = document.createElement('select'); opts.forEach(([v, n]) => { const o = document.createElement('option'); o.value = v; o.textContent = n; sl.append(o); }); sl.value = get(); sl.onchange = () => { set(sl.value); render(); fire(); }; w.append(l, sl); d.append(w); };
+    if (s.type === 'wave') {
+      mkSel('広がりかた', [['euclid', '円形'], ['cheb', '四角'], ['manh', 'ひし形'], ['x', '左右に走る'], ['y', '上下に走る']], () => s.metric || 'euclid', v => { s.metric = v; });
+      mkSel('見え方', [['fill', 'マスを ぬる'], ['frame', 'マスの ふち'], ['dot', '中の点']], () => s.mode || 'fill', v => { s.mode = v; });
+      mkSel('対象', [['1', 'ブロックの マスだけ'], ['0', 'まわりの マスぜんぶ']], () => (s.blocks === false ? '0' : '1'), v => { s.blocks = v === '1'; });
+    }
+    if (s.type === 'frame') {
+      const f = Array.isArray(s.from) ? s.from : (s.from = [0, 0]); d.append(slider('はじまりの ずれ 横(マス)', -6, 6, 1, f[0], v => { f[0] = v; }), slider('縦', -6, 6, 1, f[1], v => { f[1] = v; }));
+    }
+    if (['particles', 'shake', 'squash'].includes(s.type)) { const w = document.createElement('span'); w.className = 'prm'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!s.byPower; c.onchange = () => { if (c.checked) s.byPower = true; else delete s.byPower; render(); fire(); }; const l = document.createElement('label'); l.append(c, ' 強さで 量が かわる(着地)'); w.append(l); d.append(w); }
+    { const w = document.createElement('span'); w.className = 'prm'; w.title = '着地の強さ(0〜1)が この範囲のときだけ 出す。空 = いつでも'; const l = document.createElement('label'); l.textContent = '強さ(着地) 以上'; const a = document.createElement('input'), b = document.createElement('input'), l2 = document.createElement('label'); l2.textContent = '未満'; [a, b].forEach(x => { x.type = 'number'; x.min = 0; x.max = 1; x.step = .05; x.style.width = '56px'; }); a.value = s.minPower === undefined ? '' : s.minPower; b.value = s.maxPower === undefined ? '' : s.maxPower;
+      a.onchange = () => { if (a.value === '') delete s.minPower; else s.minPower = parseFloat(a.value); render(); fire(); }; b.onchange = () => { if (b.value === '') delete s.maxPower; else s.maxPower = parseFloat(b.value); render(); fire(); }; w.append(l, a, l2, b); d.append(w); }
+    if (s.type === 'ripple' || s.type === 'zoom' || s.type === 'squash') { // イージング(動きの 加速・減速のしかた)
       const w = document.createElement('span'); w.className = 'prm'; const l = document.createElement('label'); l.textContent = 'イージング'; const sl = document.createElement('select');
-      Object.keys(FX.ease).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = EASE_JA[k] || k; sl.append(o); }); sl.value = s.ease || (s.type === 'ripple' ? 'outCubic' : 'outQuad');
+      Object.keys(FX.ease).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = EASE_JA[k] || k; sl.append(o); }); sl.value = s.ease || (s.type === 'ripple' ? 'outCubic' : s.type === 'squash' ? 'outElastic' : 'outQuad');
       sl.onchange = () => { s.ease = sl.value; render(); fire(); }; const cvv = document.createElement('canvas'); cvv.width = 40; cvv.height = 24; cvv.style.cssText = 'background:#1a2138;border-radius:3px;vertical-align:middle'; const g = cvv.getContext('2d'); g.strokeStyle = '#70AD47'; g.beginPath(); const f = FX.ease[sl.value]; for (let x = 0; x <= 36; x++) { const y = 20 - f(x / 36) * 16; x ? g.lineTo(2 + x, y) : g.moveTo(2, y); } g.stroke(); w.append(l, sl, cvv); d.append(w);
     }
     if (s.type === 'call') {
@@ -245,15 +299,17 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   const cmpOn = () => $('#lab-cmp').checked;
   function whenReady(el, fn, tag) { let n = 0; const go = () => { const a = apiOf(el); if (a) { a.cfg.enabled = FX.config.enabled; a.cfg.intensity = FX.config.intensity; fn(a); } else if (n++ < 40) setTimeout(go, 250); else setMsg('ゲーム画面を ひらけませんでした', false); }; go(); }
   function labSend(fn) { labOpen(); whenReady(labEl, a => { a.load(JSON.parse(JSON.stringify(data))); fn(a, false); }); if (cmpOn()) { lab2Open(); whenReady(lab2El, a => fn(a, true)); } }
-  const isClear = () => [].concat(data.events['stage.clear'] || []).includes(cur);
-  const evOf = () => Object.keys(data.events).find(e => [].concat(data.events[e]).includes(cur)) || '';
-  $('#lab-play').onclick = () => labSend((a, legacy) => { if (legacy) { a.legacy(evOf()); return; } if (isClear()) a.clear(); else a.play(cur, 24, 0); });
+  const isClear = () => evOf() === 'stage.clear';
+  $('#lab-play').onclick = () => labSend((a, legacy) => { if (legacy) { a.legacy(evOf()); return; } if (isClear()) a.clear(cur); else a.play(cur, evOf() === 'ener.land' ? 0 : 24, 0, { power: pwv() }); });
   $('#lab-goal').onclick = () => labSend(a => a.jumpToGoal());
   $('#lab-retry').onclick = () => labSend(a => a.retry());
   $('#lab-cmp').onchange = () => { $('#lab2w').style.display = cmpOn() ? '' : 'none'; $('#lab1cap').textContent = cmpOn() ? '新しい演出（編集中の内容）' : '新しい演出（編集中の内容）'; if (cmpOn()) lab2Open(); };  new IntersectionObserver((e) => { if (e[0].isIntersecting) labOpen(); }).observe(labEl);
   cv.onclick = (e) => { audio(); const r = cv.getBoundingClientRect(); fire((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); };
   $('#on').onchange = () => { FX.config.enabled = $('#on').checked; };
   $('#int').oninput = () => { FX.config.intensity = parseFloat($('#int').value); $('#intv').textContent = FX.config.intensity.toFixed(2); };
+  $('#cat-use').onclick = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); localStorage.setItem('fx_studio_use', '1'); const u = $('#use'); if (u) u.checked = true; setMsg('保存して、ゲームで つかう設定を ONにしました(「演出」を「新しい演出」にして あそぶ)'); } catch (e) { setMsg('保存できませんでした', false); } };
+  $('#pw').oninput = () => { $('#pwv').textContent = pwv().toFixed(2); };
+  $('#pw').onchange = () => fire();
   $('#ts').oninput = () => { ts = parseFloat($('#ts').value); $('#tsv').textContent = ts.toFixed(2); };
   $('#sel').onchange = () => { cur = $('#sel').value; render(); fire(); };
   $('#label').onchange = () => { data.presets[cur].label = $('#label').value; render(); };
