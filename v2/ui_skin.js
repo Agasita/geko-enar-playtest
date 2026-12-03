@@ -76,7 +76,7 @@
   R('@media (orientation:portrait){body.px #pane', 'border-left:0!important;border-top:' + s3 + ' solid ' + S.O + '!important;}');
   R('body.px .rb-group', 'border-right:' + s1 + ' solid ' + S.line + '!important;border-left-color:' + S.line + '!important;');
   R('body.px .rb-cap', 'color:' + S.sub + ';');
-  R('body.px #sheet', 'box-shadow:0 0 0 ' + s1 + ' ' + S.O + ',0 0 0 calc(var(--s)*2px) ' + S.hi + ';z-index:3;');
+  R('body.px:not(.menu) #sheet', 'box-shadow:0 0 0 ' + s1 + ' ' + S.O + ',0 0 0 calc(var(--s)*2px) ' + S.hi + ';z-index:3;');
   R(BTN, raised(B, 1) + 'color:' + S.ink + ';');
   R(BTN.split(',').map((x) => x + ':active').join(',') + ',body.px #lpad button.on,body.px #pane #touch button.on,body.px .rb-btn.on,body.px .lb.on', raised(BP) + 'color:' + S.ink + ';');
   R(PRI, raised(P, 1) + 'color:' + S.priInk + '!important;');
