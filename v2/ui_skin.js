@@ -155,13 +155,13 @@
   const colorOf = (el) => getComputedStyle(el).color; // いま その文字に 効いている 色(おした・えらんだで かわっても おいかける)
   // 大きい見出しは 2倍・3倍に(もとの文字の 大きさから きめる)
   const zOf = (el) => { if (el.closest('#screen-title button')) return 1; const fs = parseFloat(getComputedStyle(el).fontSize) || 14, base = GH * (fdDev() / dpr()); return Math.max(1, Math.min(6, Math.round(fs / base))); };
-  const NOWRAP = '#trans,button,.rb-group,#ribbon,.bd,.rk,.ck,.keys,.mi,.chip';
-  function availW(el) { let e = el; while (e && !e.clientWidth) e = e.parentElement; if (!e) return 300; const cs = getComputedStyle(e); return Math.max(40, e.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)); }
+  const NOWRAP = '#trans,button:not(.lv),.rb-group,#ribbon,.bd,.rk,.ck,.keys,.mi,.chip';
+  function availW(el) { let e = el; if (e && e.parentElement && getComputedStyle(e.parentElement).flexDirection === 'column' && /flex/.test(getComputedStyle(e.parentElement).display)) e = e.parentElement; while (e && !e.clientWidth) e = e.parentElement; if (!e) { availW.hid = 1; return 300; } const cs = getComputedStyle(e); return Math.max(40, e.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)); }
   function fill(wr, parent) { // 文字列の ラッパーを つくりなおす(おりかえしも)
-    const str = wr.dataset.t, par = parent || wr.parentElement, col = colorOf(par), fd = fdDev(), z = zOf(par), dot = fd * z; wr.textContent = ''; wr.dataset.col = col; wr.dataset.fd = fd; wr.dataset.z = z;
+    availW.hid = 0; const str = wr.dataset.t, par = parent || wr.parentElement, col = colorOf(par), fd = fdDev(), z = zOf(par), dot = fd * z; wr.textContent = ''; wr.dataset.col = col; wr.dataset.fd = fd; wr.dataset.z = z; wr.dataset.hid = '';
     const one = canvasOf(str, col, dot); if (!one) return;
     const sh = document.getElementById('sheet'), maxCss = par.closest(NOWRAP) ? Infinity : par.closest('#toast') && sh ? Math.max(60, sh.clientWidth * .92 - 14 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--s')) || 1)) : availW(par);
-    if (one.width / dpr() <= maxCss) { wr.classList.remove('blk'); wr.append(one); return; }
+    wr.dataset.hid = par.getClientRects().length ? '' : '1'; if (one.width / dpr() <= maxCss) { wr.classList.remove('blk'); wr.append(one); return; }
     wr.classList.add('blk'); const ta = getComputedStyle(par).textAlign; let line = '', dots = 0; const lines = [];
     for (const ch of str) { const g = rowsOf(ch); if (!g) continue; const wcss = g.w * dot / dpr(); if (dots + wcss > maxCss && line) { lines.push(line); line = ''; dots = 0; } line += ch; dots += wcss; } if (line) lines.push(line);
     for (let k = lines.length - 1; k > 0 && [...lines[k]].length < 3 && [...lines[k - 1]].length > 4;) { const a = [...lines[k - 1]]; lines[k] = a.pop() + lines[k]; lines[k - 1] = a.join(''); } // 最後の行に 1〜2文字だけ のこらないように
@@ -186,7 +186,7 @@
       t.replaceWith(wr);
     }
     // 色(押した・えらんだで かわる)や 画面の大きさが かわったら、かきなおす
-    document.querySelectorAll('.ptr').forEach((wr) => { const par = wr.parentElement; if (par && !par.closest('.hide') && (colorOf(par) !== wr.dataset.col || String(fdDev()) !== wr.dataset.fd || String(zOf(par)) !== wr.dataset.z)) fill(wr); });
+    document.querySelectorAll('.ptr').forEach((wr) => { const par = wr.parentElement; if (par && !par.closest('.hide') && (colorOf(par) !== wr.dataset.col || String(fdDev()) !== wr.dataset.fd || String(zOf(par)) !== wr.dataset.z || (wr.dataset.hid && par.getClientRects().length))) fill(wr); });
   }
 
   // ===== メニュー画面(タイトル・ステージ選択・図鑑など)と 右クリックメニュー =====
