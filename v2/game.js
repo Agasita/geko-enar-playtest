@@ -2380,13 +2380,13 @@
   // ウィンドウ全からだ(リボン・シート・ペイン)を、がめんにあわせて拡大する。シートは、いつも320×180(マス目の世界)。
   function fit() {
     const wrap = $('#stage'), vw = wrap.clientWidth, vh = wrap.clientHeight, portrait = vw < vh;
-    const RH = portrait ? (window.UISKIN ? 80 : 48) : 15, // ドットUIは 文字が 大きいので、縦向きは ボタンを 2だんに ならべる(リボンを 高く)
+    const RH = portrait ? (window.UISKIN ? 62 : 48) : 15, // ドットUIは 文字が 大きいので、縦向きは ボタンを 2だんに ならべる(リボンを 高く)
  LPW = portrait ? 0 : 48, PW = portrait ? 0 : 80; let LW = LPW + W + PW, LH = RH + H;
     let s = Math.min(vw / LW, vh / (portrait ? RH + H + 90 : LH)); if (s >= 2) s = Math.floor(s); // せいすうばいに、ぴったりいれる
     let ph = 100;
     if (portrait) { ph = Math.max(90, Math.min(300, Math.floor(vh / s) - RH - H)); LH = RH + H + ph; if (LH * s > vh) s = vh / LH; }
-    let fd = 1; // ドットUI: 文字の 1ドット(--fd)は 画面の整数ピクセル(小数だと ドットが ばらついて 汚く見える)。ゲームの 1ドットの 半分ぐらい。画面の大きさ(s)は そのまま(縮めない)
-    if (window.UISKIN) { const d = window.devicePixelRatio || 1; fd = Math.max(1, Math.round(s * d * .7)) / d; }
+    let fd = 1; // ドットUI: 文字の 1ドット(--fd)は 画面の整数ピクセル(小数だと ドットが ばらついて 汚く見える)。ゲームの 1ドットと おなじ(整数ピクセルに まるめる)。画面の大きさ(s)は そのまま(縮めない)
+    if (window.UISKIN) { const d = window.devicePixelRatio || 1; fd = Math.max(1, Math.round(s * d)) / d; }
     const r = document.documentElement.style; r.setProperty('--s', s); r.setProperty('--fd', fd + 'px'); r.setProperty('--rh', RH); r.setProperty('--lw', LPW); r.setProperty('--pw', PW); r.setProperty('--ph', ph);
     cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
     $('#game').style.width = LW * s + 'px'; $('#game').style.height = LH * s + 'px';

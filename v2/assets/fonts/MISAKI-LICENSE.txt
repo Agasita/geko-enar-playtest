@@ -1,0 +1,12 @@
+美咲フォント (Misaki Font) — 8x8 ドットフォント
+Copyright (C) 2002-2021 Num Kadoma (門真なむ)
+配布元: https://littlelimit.net/misaki.htm
+
+These fonts are free softwares.
+Unlimited permission is granted to use, copy, and distribute it, with or without modification, either commercially and noncommercially.
+THESE FONTS ARE PROVIDED "AS IS" WITHOUT WARRANTY.
+
+これらのフォントはフリー（自由な）ソフトウエアです。
+あらゆる改変の有無に関わらず、また商業的な利用であっても、自由にご利用、複製、再配布することができますが、全て無保証とさせていただきます。
+
+(このゲームの v2/font_dot.js は、美咲ゴシック / 美咲ゴシック第2 の BDF (2021-05-05版) から、8×8 のビットマップを書き出したものです。)

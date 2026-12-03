@@ -56,8 +56,8 @@
     return { u: 'url(' + cv.toDataURL() + ')', w, h };
   }
 
-  const FD = window.FONT_DOT; let GH = 14; // 文字の高さ(ドット): データの中で いちばん下まで インクがある行 + 1
-  if (FD) { let m = 0; for (const k in FD) { const e = FD[k], hd = Math.ceil(e[0] / 4); for (let y = 15; y >= 0; y--) if (parseInt(e[1].substr(y * hd, hd) || '0', 16)) { if (y > m) m = y; break; } } GH = m + 1; }
+  const FD = window.FONT_DOT, FH = window.FONT_DOT_H || 8; let GH = FH; // 文字の高さ(ドット): データの中で いちばん下まで インクがある行 + 1
+  if (FD) { let m = 0; for (const k in FD) { const e = FD[k], hd = Math.ceil(e[0] / 4); for (let y = FH - 1; y >= 0; y--) if (parseInt(e[1].substr(y * hd, hd) || '0', 16)) { if (y > m) m = y; break; } } GH = Math.max(m + 1, 7); }
   const S = SKIN, s1 = 'calc(var(--s)*1px)', s3 = 'calc(var(--s)*3px)', s4 = 'calc(var(--s)*4px)', s2 = 'calc(var(--s)*2px)';
   const B = nine(S.btn), BP = nine(S.btnP), P = nine(S.pri), PP = nine(S.priP);
   const ic = (n, col) => icon(n, col || S.icon);
@@ -117,12 +117,12 @@
   R('body.px #tabs button,body.px #editfoot button', 'min-height:max(calc(var(--s)*17px),calc(var(--fd,1px)*' + (GH + 1) + ' + var(--s)*8px))!important;margin-bottom:' + s2 + ';');
   // 文字が ドットに できない(データに ない)ときの よびの フォント
   const PF = 'body.px #ribbon,body.px #lpane,body.px #pane,body.px #toast,body.px #ribbon *,body.px #lpane *,body.px #pane *';
-  R(PF, "font-family:'DotGothic16',system-ui,sans-serif!important;font-weight:400!important;letter-spacing:0!important;font-synthesis:none;");
+  R(PF, "font-family:system-ui,sans-serif!important;font-weight:400!important;letter-spacing:0!important;font-synthesis:none;");
   R('body.px .rb-btn,body.px .lb,body.px #tools button,body.px #tabs button,body.px #editfoot button,body.px #ribbon b,body.px .rb-cap,body.px #pane #edithelp,body.px #pane #keyhelp', 'font-size:16px!important;line-height:1.1;');
   R('body.px .rb-btn,body.px .lb,body.px #tools button,body.px #tabs button,body.px #editfoot button,body.px #ribbon b,body.px .rb-cap,body.px #pane #edithelp,body.px #pane #keyhelp', 'font-size:max(16px,round(down,calc(var(--s)*5.4px),16px))!important;');
   R('body.px #pane #edithelp', 'border:' + s1 + ' solid ' + S.O + '!important;background:' + S.note + '!important;color:#262626!important;box-shadow:' + s1 + ' ' + s1 + ' 0 ' + S.O + '!important;');
 
-  // ===== ドット文字: 前もって作った 16×16 のビットマップ(font_dot.js ← DotGothic16)を、1つの文字列ごとに 1まいの canvas に まとめて かく。
+  // ===== ドット文字: 前もって作った 8×8 のビットマップ(font_dot.js ← 美咲ゴシック)を、1つの文字列ごとに 1まいの canvas に まとめて かく。
   //   画面の 整数ピクセル(--fd)で かくので、ドットが そろい、縦横の比も くずれない。端末のフォントには よらない =====
   const grc = {};
   function rowsOf(ch) { if (ch in grc) return grc[ch]; const e = FD && FD[ch]; if (!e) return (grc[ch] = null); const w = e[0], hd = Math.ceil(w / 4), rows = []; for (let y = 0; y < GH; y++) rows.push(parseInt(e[1].substr(y * hd, hd) || '0', 16)); return (grc[ch] = { w, rows }); }
