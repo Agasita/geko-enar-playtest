@@ -970,7 +970,10 @@
   function fogRects() { return G.fog ? [fogFrame()].concat(G.areas || []) : null; }
   function cellVisible(x, y) { if (!G.fog) return true; return fogRects().some(r => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1); }
   function rectAllVisible(r) { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (inb(x, y) && !cellVisible(x, y)) return false; return true; }
-  function planFor(tool, a) {
+  function planFor(tool, a) { // 何の道具で何をしたかを、あとの演出の ために ひとこと つける
+    const p = planFor0(tool, a); if (p && p.ok) { const o = a.opts || G.edit.opts; p.info = { tool, rect: a.rect ? Object.assign({}, a.rect) : null, dst: a.dst ? a.dst.slice() : null, src: a.srcCell ? a.srcCell.slice() : null, tf: o.tf, dir: o.sort }; } return p;
+  }
+  function planFor0(tool, a) {
     const o = a.opts || G.edit.opts;
     if (G.fog && tool !== 'zoom' && tool !== 'filter') {
       if (G.zoomT > 0) return fail('ズーム中は、なおせません');
@@ -1032,73 +1035,152 @@
     const E = G.edit;
     if (!plan.ok) { E.msg = plan.msg; SFX.bad(); return false; }
     if (!practice && plan.cost > G.energy) { E.msg = 'エナジー不足（' + plan.cost + '）'; SFX.bad(); return false; }
-    E.undo.push({ state: snapshot(), cost: plan.cost }); E.redo.length = 0;
+    E.undo.push({ state: snapshot(), cost: plan.cost, info: plan.info }); E.redo.length = 0;
     plan.run(); G.mgs = []; if (!practice) G.energy -= plan.cost; G.spent += plan.cost; E.msg = ''; E.did = true; SFX.place();
     if (!practice && !G.regen && G.energy < minCost()) UI.toast('コストを使い切り、もう編集できません。Rで最初から', 3500);
     return true;
   }
   function undoEdit() {
     const E = G.edit, u = E.undo.pop(); if (!u) { SFX.bad(); return; }
-    E.redo.push({ state: snapshot(), cost: u.cost }); restoreSnap(u.state); G.spent = Math.max(0, G.spent - u.cost); if (!practice) G.energy = Math.min(G.maxE, G.energy + u.cost); SFX.place(); E.step = 0; E.src = null; E.msg = '';
+    E.redo.push({ state: snapshot(), cost: u.cost, info: u.info }); restoreSnap(u.state); G.spent = Math.max(0, G.spent - u.cost); if (!practice) G.energy = Math.min(G.maxE, G.energy + u.cost); SFX.place(); E.step = 0; E.src = null; E.msg = '';
   }
   function redoEdit() {
     const E = G.edit, r = E.redo.pop(); if (!r) { SFX.bad(); return; }
     if (!practice && G.energy < r.cost) { E.redo.push(r); E.msg = 'エナジーが足りません'; SFX.bad(); return; }
-    E.undo.push({ state: snapshot(), cost: r.cost }); restoreSnap(r.state); if (!practice) G.energy -= r.cost; G.spent += r.cost; SFX.place();
+    E.undo.push({ state: snapshot(), cost: r.cost, info: r.info }); restoreSnap(r.state); if (!practice) G.energy -= r.cost; G.spent += r.cost; SFX.place();
   }
   // ===== 「なおす」の 実行: 終わったとき、ブロックが もとの いちから あたらしい いちへ うごく(見た目だけ。判定は もう 終わっている) =====
-  // 時間を止めている間は 「あとの すがた」が プレビューで 見える。終わると、いったん もとの いちに もどって、そこから 動いていく
+  // 時間を止めている間は 「あとの すがた」が プレビューで 見える。終わると、いったん もとの いちに もどって、そこから 動いていく。
+  // 道具ごとに 動きかたが ちがう: ならべかえ=すべる+さっと はしる おび / かたち=カードのように ひっくりかえる・まわる / いろコピー=絵の具のしずく
+  //   フィルター=ほかの色が すっと うすくなる / まもる・はずす=カチャッと かぎが かかる・はずれる / 印刷範囲=わくが ひろがる / 小窓=ぽんと ひらく / 分割=せんが はしる / ズーム=ぐっと よる
   const blkKey = (x, y) => x + ',' + y;
   function blocksMap() { const m = new Map(); if (!G.level) return m; for (let y = 0; y < G.level.h; y++) for (let x = 0; x < G.level.w; x++) { const t = G.front[y][x]; if (isBlockT(t)) m.set(blkKey(x, y), { x, y, t, c: G.col[y][x] }); } return m; }
-  function startEditFx(S) {
+  function lockCells() { const s = new Set(); if (!G.level) return s; for (let y = 0; y < G.level.h; y++) for (let x = 0; x < G.level.w; x++) if (G.lock[y][x] === LOCK_ID.PLAYER && isBlockT(G.front[y][x])) s.add(blkKey(x, y)); return s; }
+  const hexOf = (c) => (COLORS[c] || COLORS[0]).hex;
+  function noteStart(E) { E.startB = blocksMap(); E.startU = E.undo.length; E.startFilter = G.filter; E.startL = lockCells(); E.startAreas = (G.areas || []).length; E.startInset = JSON.stringify(G.inset); E.startSplit = JSON.stringify(G.split); E.startZoom = (G.zoomT || 0) > 0; }
+  function startEditFx(E, S) {
     if (window.__noEditFx) return; // ステージ検証ボット(scripts/stage_bot.js)は、時間を止めない
+    const infos = E.undo.slice(E.startU || 0).map((u) => u.info).filter(Boolean), lastOf = (names) => { for (let i = infos.length - 1; i >= 0; i--) if (names.indexOf(infos[i].tool) >= 0) return infos[i]; return null; };
+    const tfI = lastOf(['transform']), srtI = lastOf(['sort']), pnI = lastOf(['painter']);
     const N = blocksMap(), recol = [], removed = [], added = [];
-    for (const [k, b] of S) { const n = N.get(k); if (!n) removed.push(b); else if (n.t !== b.t) { removed.push(b); added.push(n); } else if (n.c !== b.c) recol.push({ x: b.x, y: b.y, t: b.t, c0: b.c, c1: n.c }); }
+    for (const [k, b] of S) { const n = N.get(k); if (!n) removed.push(b); else if (n.t !== b.t || n.c !== b.c) recol.push({ x: b.x, y: b.y, t: n.t, c0: b.c, c1: n.c }); }
     for (const [k, n] of N) if (!S.has(k)) added.push(n);
-    if (!removed.length && !added.length && !recol.length) return;
-    if (removed.length + added.length + recol.length > 150) return; // 大きな変化は アニメなし(重くなるため)
     const used = new Set(), moves = [], dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-    const nearest = (n, pool, skipUsed) => { let best = null, bd = 1e9; for (const s of pool) { if ((skipUsed && used.has(s)) || s.t !== n.t || s.c !== n.c) continue; const d = dist(s, n); if (d < bd) { bd = d; best = s; } } return best; };
+    const nearest = (n, pool, skipUsed) => { let best = null, bd = 1e9; for (const q of pool) { if ((skipUsed && used.has(q)) || q.t !== n.t || q.c !== n.c) continue; const d = dist(q, n); if (d < bd) { bd = d; best = q; } } return best; };
     added.sort((a, b) => a.x - b.x || a.y - b.y);
     const rest = [];
-    for (const n of added) { const s = nearest(n, removed, true); if (s) { used.add(s); moves.push({ sx: s.x, sy: s.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'move' }); } else rest.push(n); }
+    for (const n of added) { const q = nearest(n, removed, true); if (q) { used.add(q); moves.push({ sx: q.x, sy: q.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'move' }); } else rest.push(n); }
     const keep = [...S.values()];
-    for (const n of rest) { const s = nearest(n, keep, false); moves.push(s ? { sx: s.x, sy: s.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'copy' } : { sx: n.x, sy: n.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'pop' }); }
-    const vanish = removed.filter((s) => !used.has(s)).map((v) => ({ x: v.x, y: v.y, t: v.t, c: v.c }));
-    moves.forEach((m, i) => { m.delay = Math.min(.28, i * .014); m.dur = m.kind === 'pop' ? .22 : .3 + Math.min(.16, (Math.abs(m.sx - m.dx) + Math.abs(m.sy - m.dy)) * .018); });
-    recol.forEach((r, i) => { r.delay = Math.min(.28, i * .02); r.dur = .3; });
-    vanish.forEach((v, i) => { v.delay = Math.min(.2, i * .02); v.dur = .26; });
-    let total = 0; for (const a of [moves, recol, vanish]) for (const m of a) total = Math.max(total, m.delay + m.dur);
-    total += .1;
-    G.editFx = { t: 0, total, moves, recol, vanish, hide: new Set(moves.map((m) => blkKey(m.dx, m.dy))), rmap: new Map(recol.map((r) => [blkKey(r.x, r.y), r])), nfx: 0 };
-    G.hitstop = Math.max(G.hitstop, total); // 動いているあいだ、ゲーム時間は 止めておく(見た目の 動きは すすむ)
-    for (const m of moves) if (m.kind !== 'pop') fxEmit('block.depart', m.sx * T + 8, m.sy * T + 8, (COLORS[m.c] || COLORS[0]).hex, () => {}, undefined);
+    for (const n of rest) { const q = nearest(n, keep, false); moves.push(q ? { sx: q.x, sy: q.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'copy' } : { sx: n.x, sy: n.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'pop' }); }
+    const vanish = removed.filter((q) => !used.has(q)).map((v) => ({ x: v.x, y: v.y, t: v.t, c: v.c }));
+    const ok = moves.length + recol.length + vanish.length <= 150; // 大きな変化は アニメなし(重くなるため)
+    const F = { t: 0, total: 0, moves: ok ? moves : [], recol: ok ? recol : [], vanish: ok ? vanish : [], hide: new Set(), rmap: new Map(), nfx: 0, band: null, drops: [], ff: null, lmap: new Map(), locks: [], areas: [], inset: null, split: null, zoom: null, tool: null };
+    // ---- ブロックの 動き(道具ごと) ----
+    F.moves.forEach((m, i) => { m.delay = Math.min(.28, i * .014); m.dur = m.kind === 'pop' ? .22 : .3 + Math.min(.16, dist({ x: m.sx, y: m.sy }, { x: m.dx, y: m.dy }) * .018); m.style = 'hop'; });
+    if (F.moves.length && tfI && tfI.rect) { const r = tfI.rect, xc = (r.x0 + r.x1 + 1) * T / 2, yc = (r.y0 + r.y1 + 1) * T / 2; F.tool = 'transform'; for (const m of F.moves) if (m.kind === 'move' && m.sx >= r.x0 && m.sx <= r.x1 && m.sy >= r.y0 && m.sy <= r.y1) { m.style = tfI.tf; m.xc = xc; m.yc = yc; m.delay = 0; m.dur = .5; } }
+    else if (F.moves.length && srtI) { F.tool = 'sort'; const d = srtI.dir, key = (m) => d === 'D' ? -m.dy : d === 'U' ? m.dy : d === 'L' ? m.dx : -m.dx, ord = F.moves.slice().sort((a, b) => key(a) - key(b)); ord.forEach((m, i) => { m.style = 'slide'; m.delay = Math.min(.3, i * .012); m.dur = .26 + Math.min(.24, dist({ x: m.sx, y: m.sy }, { x: m.dx, y: m.dy }) * .02); }); }
+    if (srtI && srtI.rect && F.moves.length) F.band = { r: srtI.rect, dir: srtI.dir, delay: 0, dur: .45 };
+    F.recol.forEach((r, i) => { r.delay = Math.min(.28, i * .02); r.dur = .3; });
+    if (pnI && pnI.src && F.recol.length) { F.tool = 'painter'; F.recol.forEach((r, i) => { r.from = pnI.src; r.fd = Math.min(.24, i * .03); r.delay = r.fd + .2; r.dur = .26; F.drops.push(r); }); }
+    F.vanish.forEach((v, i) => { v.delay = Math.min(.2, i * .02); v.dur = .26; });
+    for (const m of F.moves) F.hide.add(blkKey(m.dx, m.dy));
+    for (const r of F.recol) F.rmap.set(blkKey(r.x, r.y), r);
+    // ---- ブロックいがいの 道具 ----
+    if (E.startFilter !== G.filter) F.ff = { from: E.startFilter, to: G.filter, delay: 0, dur: .4 };
+    const nowL = lockCells();
+    for (const k of nowL) if (!E.startL.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: true }); }
+    for (const k of E.startL) if (!nowL.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: false }); }
+    F.locks.forEach((l, i) => { l.delay = Math.min(.25, i * .02); l.dur = .34; F.lmap.set(blkKey(l.x, l.y), l); });
+    (G.areas || []).slice(E.startAreas || 0).forEach((a, i) => F.areas.push({ r: Object.assign({}, a), delay: i * .05, dur: .5 }));
+    if (G.inset && JSON.stringify(G.inset) !== E.startInset) F.inset = { delay: 0, dur: .42 };
+    if (G.split && JSON.stringify(G.split) !== E.startSplit) F.split = { dir: G.split.dir, delay: 0, dur: .45 };
+    if ((G.zoomT || 0) > 0 && !E.startZoom) F.zoom = { delay: 0, dur: .45 };
+    let total = 0; for (const a of [F.moves, F.recol, F.vanish, F.locks, F.areas]) for (const m of a) total = Math.max(total, m.delay + m.dur);
+    for (const o of [F.ff, F.inset, F.split, F.zoom, F.band]) if (o) total = Math.max(total, o.delay + o.dur);
+    if (total <= 0) return;
+    F.total = total + .1; G.editFx = F;
+    G.hitstop = Math.max(G.hitstop, F.total); // 動いているあいだ、ゲーム時間は 止めておく(見た目の 動きは すすむ)
+    for (const m of F.moves) if (m.kind !== 'pop' && m.style === 'hop') fxEmit('block.depart', m.sx * T + 8, m.sy * T + 8, hexOf(m.c), () => {}, undefined);
   }
   function stepEditFx(dt) {
     const F = G.editFx; if (!F) return; F.t += dt;
-    const fire = (ev, x, y, hex, legacy) => { if (F.nfx++ < 10) fxEmit(ev, x, y, hex, legacy, undefined); else legacy(); }; // 音まで ならす 演出は 数を おさえる
-    for (const m of F.moves) {
-      if (!m.arr && F.t >= m.delay + m.dur) { m.arr = true; F.hide.delete(blkKey(m.dx, m.dy)); const x = m.dx * T + 8, y = m.dy * T + 8, hex = (COLORS[m.c] || COLORS[0]).hex; fire('block.settle', x, y, hex, () => { spawnParts(x, y + 6, 4, hex, 40); if (!F.snd || F.t - F.snd > .05) { F.snd = F.t; SFX.place(); } }); }
+    const fire = (ev, x, y, hex, legacy) => { if (F.nfx++ < 12) fxEmit(ev, x, y, hex, legacy, undefined); else legacy(); }; // 音まで ならす 演出は 数を おさえる
+    const snd = () => { if (!F.snd || F.t - F.snd > .05) { F.snd = F.t; return true; } return false; };
+    const pcx = G.p.x + 5, pcy = G.p.y + 7;
+    if (!F.go) { F.go = true; // 道具ぜんたいの ひとつの 合図(はじまり)
+      if (F.tool === 'transform') fire('sheet.flip', pcx, pcy, '#70AD47', () => tone(500, 900, .18, 'triangle', .05));
+      if (F.band) fire('sheet.sort', (F.band.r.x0 + F.band.r.x1 + 1) * T / 2, (F.band.r.y0 + F.band.r.y1 + 1) * T / 2, '#70AD47', () => { tone(300, 650, .2, 'triangle', .05); noise(.12, .03); });
+      if (F.tool === 'painter' && F.drops.length) fire('sheet.paint', F.drops[0].from[0] * T + 8, F.drops[0].from[1] * T + 8, hexOf(F.drops[0].c1), () => { tone(700, 1000, .08, 'sine', .05); });
+      if (F.ff) fire('sheet.filter', pcx, pcy, F.ff.to === null ? '#ADB9CA' : hexOf(F.ff.to), () => { tone(600, 1100, .2, 'triangle', .05); });
+      if (F.zoom) fire('sheet.zoom', pcx, pcy, '#5B9BD5', () => { tone(300, 800, .25, 'triangle', .05); });
+      if (F.split) fire('sheet.split', G.cam.x + W / 2, G.cam.y + H / 2, '#F5C842', () => { tone(1200, 300, .18, 'square', .035); noise(.08, .03); });
+      if (F.inset) fire('sheet.peek', G.cam.x + W - 30, G.cam.y + 30, '#F5C842', () => { tone(500, 900, .12, 'sine', .05); });
     }
-    for (const r of F.recol) if (!r.fx && F.t >= r.delay) { r.fx = true; const x = r.x * T + 8, y = r.y * T + 8, hex = (COLORS[r.c1] || COLORS[0]).hex; fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (!F.snd || F.t - F.snd > .05) { F.snd = F.t; SFX.place(); } }); }
-    for (const v of F.vanish) if (!v.fx && F.t >= v.delay) { v.fx = true; const x = v.x * T + 8, y = v.y * T + 8, hex = (COLORS[v.c] || COLORS[0]).hex; fire('block.vanish', x, y, hex, () => { spawnParts(x, y, 7, hex, 60); SFX.hit(); }); }
+    for (const m of F.moves) if (!m.arr && F.t >= m.delay + m.dur) { m.arr = true; F.hide.delete(blkKey(m.dx, m.dy)); const x = m.dx * T + 8, y = m.dy * T + 8, hex = hexOf(m.c); fire('block.settle', x, y, hex, () => { spawnParts(x, y + 6, 4, hex, 40); if (snd()) SFX.place(); }); }
+    for (const r of F.recol) if (!r.fx && F.t >= r.delay) { r.fx = true; const x = r.x * T + 8, y = r.y * T + 8, hex = hexOf(r.c1); fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (snd()) SFX.place(); }); }
+    for (const v of F.vanish) if (!v.fx && F.t >= v.delay) { v.fx = true; const x = v.x * T + 8, y = v.y * T + 8, hex = hexOf(v.c); fire('block.vanish', x, y, hex, () => { spawnParts(x, y, 7, hex, 60); SFX.hit(); }); }
+    for (const l of F.locks) if (!l.fx && F.t >= l.delay + l.dur * .55) { l.fx = true; const x = l.x * T + 8, y = l.y * T + 8; fire(l.add ? 'sheet.lock' : 'sheet.unlock', x, y, l.add ? '#F5C842' : '#9AA7C0', () => { spawnParts(x, y, 5, l.add ? '#F5C842' : '#C8D1E4', 40); if (snd()) tone(l.add ? 900 : 1300, l.add ? 500 : 800, .07, 'square', .03); }); }
+    for (const a of F.areas) if (!a.fx && F.t >= a.delay) { a.fx = true; const x = (a.r.x0 + a.r.x1 + 1) * T / 2, y = (a.r.y0 + a.r.y1 + 1) * T / 2; fire('sheet.print', x, y, '#5B9BD5', () => { spawnRing(x, y, 10, 50, '#5B9BD5'); tone(500, 1000, .15, 'triangle', .05); }); }
     if (F.t >= F.total) G.editFx = null;
   }
-  const easeOutCubic = (q) => 1 - Math.pow(1 - q, 3), easeOutBack = (q) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2); };
+  const easeOutCubic = (q) => 1 - Math.pow(1 - q, 3), easeOutBack = (q) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2); }, easeInOutCubic = (q) => q < .5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;
+  // ブロックが うごく ときの 絵(x,y=左上、scx/scy=ひろがり、rot=かたむき)
+  function ghostBlock(t, c, x, y, a, scx, scy, rot) { ctx.save(); ctx.translate(Math.round(x + 8), Math.round(y + 8)); if (rot) ctx.rotate(rot); if (scx !== 1 || scy !== 1) ctx.scale(scx, scy); drawBlock(t, c, -8, -8, true, true, a < 1 ? a : undefined, 0); ctx.restore(); }
+  function lockIcon(x, y, a, sc, dy) { ctx.save(); ctx.globalAlpha = a; ctx.translate(Math.round(x + 8), Math.round(y + 8 + dy)); if (sc !== 1) ctx.scale(sc, sc); ctx.translate(-8, -8); if (SOLID) drawLock(0, 0); else { ctx.fillStyle = '#1F2A44'; ctx.fillRect(9, 1, 6, 7); icon(LOCK, 10, 2, '#F5C842'); } ctx.restore(); }
   function drawEditFx(cx, cy) {
     const F = G.editFx; if (!F) return;
-    const blk = (t, c, x, y, a, sc) => { ctx.save(); ctx.translate(Math.round(x + 8), Math.round(y + 8)); if (sc !== 1) ctx.scale(sc, sc); drawBlock(t, c, -8, -8, true, true, a < 1 ? a : undefined, 0); ctx.restore(); };
-    for (const v of F.vanish) { const q = clamp((F.t - v.delay) / v.dur, 0, 1); if (q >= 1) continue; blk(v.t, v.c, v.x * T - cx, v.y * T - cy, 1 - q, 1 - q * .5); }
+    for (const v of F.vanish) { const q = clamp((F.t - v.delay) / v.dur, 0, 1); if (q >= 1) continue; ghostBlock(v.t, v.c, v.x * T - cx, v.y * T - cy, 1 - q, 1 - q * .5, 1 - q * .5, 0); }
     for (const m of F.moves) {
       const q = (F.t - m.delay) / m.dur; if (m.arr) continue;
-      if (m.kind === 'pop') { if (q <= 0) continue; const k = easeOutBack(clamp(q, 0, 1)); blk(m.t, m.c, m.dx * T - cx, m.dy * T - cy, 1, Math.max(.05, k)); continue; }
       const sx = m.sx * T - cx, sy = m.sy * T - cy, dx = m.dx * T - cx, dy = m.dy * T - cy;
-      if (q <= 0) { blk(m.t, m.c, sx, sy, 1, 1); continue; }
-      const e = easeOutCubic(clamp(q, 0, 1)), hop = -Math.sin(Math.PI * clamp(q, 0, 1)) * 6;
-      for (const [dq, al] of [[.22, .14], [.11, .26]]) { const e2 = easeOutCubic(clamp(q - dq, 0, 1)); if (q - dq > 0) blk(m.t, m.c, sx + (dx - sx) * e2, sy + (dy - sy) * e2 + hop * .6, al, 1); }
-      const squash = q > .8 ? 1 + .08 * Math.sin((q - .8) / .2 * Math.PI) : 1;
-      blk(m.t, m.c, sx + (dx - sx) * e, sy + (dy - sy) * e + hop, 1, squash);
+      if (m.kind === 'pop') { if (q <= 0) continue; ghostBlock(m.t, m.c, dx, dy, 1, Math.max(.05, easeOutBack(clamp(q, 0, 1))), Math.max(.05, easeOutBack(clamp(q, 0, 1))), 0); continue; }
+      if (q <= 0) { ghostBlock(m.t, m.c, sx, sy, 1, 1, 1, 0); continue; }
+      const qq = clamp(q, 0, 1);
+      if (m.style === 'flipH' || m.style === 'flipV' || m.style === 'rot') { // カードのように ひっくりかえる / まわる
+        const e = easeInOutCubic(qq), xc = m.xc - cx, yc = m.yc - cy, bx = sx + 8 - xc, by = sy + 8 - yc, lift = Math.sin(Math.PI * qq) * 3;
+        if (m.style === 'flipH') { const k = Math.cos(Math.PI * e); ghostBlock(m.t, m.c, xc + bx * k - 8, sy - lift, 1, Math.max(.08, Math.abs(k)), 1, 0); }
+        else if (m.style === 'flipV') { const k = Math.cos(Math.PI * e); ghostBlock(m.t, m.c, sx, yc + by * k - 8 - lift, 1, 1, Math.max(.08, Math.abs(k)), 0); }
+        else { const th = e * Math.PI / 2, co = Math.cos(th), si = Math.sin(th); ghostBlock(m.t, m.c, xc + bx * co - by * si - 8, yc + bx * si + by * co - 8 - lift, 1, 1, 1, th); }
+        continue;
+      }
+      if (m.style === 'slide') { // ならべかえ: まっすぐ すべる(はやく→ゆっくり ぴたっと)
+        const e = easeInOutCubic(qq); for (const [dq, al] of [[.2, .12], [.1, .22]]) if (q - dq > 0) { const e2 = easeInOutCubic(clamp(q - dq, 0, 1)); ghostBlock(m.t, m.c, sx + (dx - sx) * e2, sy + (dy - sy) * e2, al, 1, 1, 0); }
+        ghostBlock(m.t, m.c, sx + (dx - sx) * e, sy + (dy - sy) * e, 1, 1, 1, 0); continue;
+      }
+      const e = easeOutCubic(qq), hop = -Math.sin(Math.PI * qq) * 6;
+      for (const [dq, al] of [[.22, .14], [.11, .26]]) { const e2 = easeOutCubic(clamp(q - dq, 0, 1)); if (q - dq > 0) ghostBlock(m.t, m.c, sx + (dx - sx) * e2, sy + (dy - sy) * e2 + hop * .6, al, 1, 1, 0); }
+      const squash = qq > .8 ? 1 + .08 * Math.sin((qq - .8) / .2 * Math.PI) : 1;
+      ghostBlock(m.t, m.c, sx + (dx - sx) * e, sy + (dy - sy) * e + hop, 1, squash, 1 / squash, 0);
     }
+    // 並べかえの 「さっと はしる おび」
+    if (F.band) { const B = F.band, q = (F.t - B.delay) / B.dur; if (q > 0 && q < 1) { const r = B.r, x0 = r.x0 * T - cx, y0 = r.y0 * T - cy, w = (r.x1 - r.x0 + 1) * T, h = (r.y1 - r.y0 + 1) * T, e = easeOutCubic(q), th = 14, al = Math.sin(Math.PI * q);
+        ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip(); ctx.fillStyle = 'rgba(112,173,71,' + (.22 * al) + ')';
+        const vert = B.dir === 'D' || B.dir === 'U', fwd = B.dir === 'D' || B.dir === 'R', L = vert ? h : w, pos = (fwd ? e : 1 - e) * (L + th) - th;
+        if (vert) { ctx.fillRect(x0, y0 + pos, w, th); ctx.fillStyle = 'rgba(255,255,255,' + (.3 * al) + ')'; ctx.fillRect(x0, y0 + pos + (fwd ? th - 2 : 0), w, 2); } else { ctx.fillRect(x0 + pos, y0, th, h); ctx.fillStyle = 'rgba(255,255,255,' + (.3 * al) + ')'; ctx.fillRect(x0 + pos + (fwd ? th - 2 : 0), y0, 2, h); }
+        ctx.restore(); ctx.strokeStyle = 'rgba(112,173,71,' + (.8 * al) + ')'; ctx.lineWidth = 1; ctx.setLineDash([3, 2]); ctx.strokeRect(x0 + .5, y0 + .5, w - 1, h - 1); ctx.setLineDash([]); } }
+    // いろコピーの 絵の具の しずく
+    for (const r of F.drops) { const p = (F.t - r.fd) / .2; if (p <= 0 || p >= 1) continue; const sx = r.from[0] * T + 8 - cx, sy = r.from[1] * T + 8 - cy, ex = r.x * T + 8 - cx, ey = r.y * T + 8 - cy, hex = hexOf(r.c1);
+      for (const [dp, sz, al] of [[0, 4, 1], [.1, 3, .55], [.2, 2, .3]]) { const pp = clamp(p - dp, 0, 1); if (p - dp <= 0) continue; const e = easeOutCubic(pp); ctx.globalAlpha = al; ctx.fillStyle = hex; ctx.fillRect(Math.round(sx + (ex - sx) * e - sz / 2), Math.round(sy + (ey - sy) * e - Math.sin(Math.PI * pp) * 12 - sz / 2), sz, sz); } ctx.globalAlpha = 1; }
+    // かぎの かかる・はずれる
+    for (const l of F.locks) { const q = clamp((F.t - l.delay) / l.dur, 0, 1), x = l.x * T - cx, y = l.y * T - cy;
+      if (l.add) { if (F.t < l.delay) continue; const e = easeOutBack(q); lockIcon(x, y, Math.min(1, q * 3), 1 + (1 - e) * .8, -(1 - e) * 10); if (q > .5 && q < .85) { ctx.fillStyle = 'rgba(255,255,255,' + (1 - (q - .5) / .35) * .7 + ')'; ctx.fillRect(Math.round(x + 4), Math.round(y + 3), 2, 2); } }
+      else { if (q >= 1) continue; lockIcon(x, y, 1 - q, 1 + q * .3, -q * 8); } }
+    // 印刷範囲の わく
+    for (const a of F.areas) { const q = clamp((F.t - a.delay) / a.dur, 0, 1); if (q <= 0 || q >= 1) continue; const e = easeOutCubic(q), r = a.r, w = (r.x1 - r.x0 + 1) * T, h = (r.y1 - r.y0 + 1) * T, mx = r.x0 * T + w / 2 - cx, my = r.y0 * T + h / 2 - cy, ww = w * (.4 + .6 * e) + 8 * (1 - e), hh = h * (.4 + .6 * e) + 8 * (1 - e);
+      ctx.save(); ctx.globalAlpha = 1 - q * .6; ctx.fillStyle = 'rgba(91,155,213,.14)'; ctx.fillRect(Math.round(mx - ww / 2), Math.round(my - hh / 2), Math.round(ww), Math.round(hh)); ctx.strokeStyle = '#1F5BB5'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.lineDashOffset = -F.t * 30; ctx.strokeRect(Math.round(mx - ww / 2) + 1, Math.round(my - hh / 2) + 1, Math.round(ww) - 2, Math.round(hh) - 2); ctx.restore(); }
+  }
+  // がめんぜんたいの 演出(分割の せん)
+  function drawEditFxScreen() {
+    const F = G.editFx; if (!F || !F.split) return; const S = F.split, q = (F.t - S.delay) / S.dur; if (q <= 0 || q >= 1) return; const e = easeOutCubic(q), al = 1 - q * .7, v = S.dir === 'v';
+    ctx.save(); ctx.globalAlpha = al; ctx.fillStyle = '#FFFFFF';
+    if (v) { const w = W * e; ctx.fillRect(Math.round(W / 2 - w / 2), Math.round(H / 2 - 2), Math.round(w), 4); } else { const h = H * e; ctx.fillRect(Math.round(W / 2 - 2), Math.round(H / 2 - h / 2), 4, Math.round(h)); }
+    ctx.fillStyle = '#F5C842'; if (v) ctx.fillRect(0, Math.round(H / 2 - 1), Math.round(W * e), 2); else ctx.fillRect(Math.round(W / 2 - 1), 0, 2, Math.round(H * e)); ctx.restore();
+  }
+  // ブロックの 色の うすさ(フィルターが かかる・はずれる とき なめらかに)
+  function blockAlpha(tx, ty) {
+    const lockd = G.lock[ty][tx], col = G.col[ty][tx], fa = (f) => (f !== null && col !== f && !lockd ? .28 : 1), EF = G.editFx;
+    if (EF && EF.ff) { const q = clamp((EF.t - EF.ff.delay - Math.abs(tx - Math.floor((G.p.x + 5) / T)) * .008) / EF.ff.dur, 0, 1), a = fa(EF.ff.from) + (fa(EF.ff.to) - fa(EF.ff.from)) * easeOutCubic(q); return a < .999 ? a : undefined; }
+    const a = fa(G.filter); return a < 1 ? a : undefined;
   }
   function setEdit(on) {
     const E = G.edit; if (G.mode !== 'play' || G.cleared || G.p.dead) return;
@@ -1108,7 +1190,7 @@
     if (on && panLimited()) { const pb = panBounds(); G.cam.x = clamp(G.cam.x, pb.lx, pb.hx); G.cam.y = clamp(G.cam.y, pb.ly, pb.hy); } // ✋の はんいが せまい ステージ
     if (!on && G.edit.on && G.split && !G.split.preset) { const S = G.split, v = S.dir === 'v', b = S.fix === 'b'; S.fx = G.cam.x + (!v && b ? W / 2 : 0); S.fy = G.cam.y + (v && b ? H / 2 : 0); } // 固定する半分は、いま見えている画面のまま
     E.on = on; E.did = false; E.pan = false; E.sel = null; E.kb = null; E.msg = ''; E.step = 0; E.src = null; E.srcCell = null;
-    if (on) { SFX.editOn(); E.cursor = [Math.floor((G.p.x + 5) / T), Math.floor((G.p.y + 7) / T)]; E.startB = blocksMap(); } else { SFX.editOff(); if (wasOn && didEdit && startB) startEditFx(startB); }
+    if (on) { SFX.editOn(); E.cursor = [Math.floor((G.p.x + 5) / T), Math.floor((G.p.y + 7) / T)]; noteStart(E); } else { SFX.editOff(); if (wasOn && didEdit && startB) startEditFx(E, startB); }
     $('#editbar').classList.toggle('hide', !on); document.body.classList.toggle('editing', on); UI.refreshTools();
   }
 
@@ -1431,8 +1513,9 @@
     if (isBlockT(t)) {
       if ((G.hideRow.has(ty) || G.hideCol.has(tx)) && !G.lock[ty][tx]) return;
       const faded = G.filter !== null && G.col[ty][tx] !== G.filter && !G.lock[ty][tx];
-      drawBlock(t, G.col[ty][tx], x, y, !solidCell(tx, ty - 1), !solidCell(tx, ty + 1), faded ? .28 : undefined, tx * 7 + ty * 13);
-      if (G.lock[ty][tx] === LOCK_ID.PLAYER && SOLID) drawLock(x, y);
+      drawBlock(t, G.col[ty][tx], x, y, !solidCell(tx, ty - 1), !solidCell(tx, ty + 1), G.editFx ? blockAlpha(tx, ty) : (faded ? .28 : undefined), tx * 7 + ty * 13);
+      if (G.editFx && G.editFx.lmap.has(blkKey(tx, ty)) && G.editFx.lmap.get(blkKey(tx, ty)).add) { /* かかる かぎは アニメで かく */ }
+      else if (G.lock[ty][tx] === LOCK_ID.PLAYER && SOLID) drawLock(x, y);
       else if (G.lock[ty][tx] === LOCK_ID.PLAYER) { ctx.fillStyle = '#1F2A44'; ctx.fillRect(x + 9, y + 1, 6, 7); icon(LOCK, x + 10, y + 2, '#F5C842'); }
     } else if (t === TL.STEEL) {
       ctx.drawImage(GFX.metal(), x, y);
@@ -1779,7 +1862,7 @@
     const fl = Math.max(G.flash, FXON ? FX.flash : 0); if (fl > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, fl * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
     if (G.edit.on) { drawEditOverlay(); drawSplitMark(); UI.helpText(); }
     if (G.xpl && G.xpl.on) drawXplOverlay();
-    drawInset();
+    drawInset(); drawEditFxScreen();
     drawHUD();
     if (G.p.dead) drawMiss();
   }
@@ -1809,6 +1892,11 @@
   // 小窓: えらんだ はんいを、すみに 0.5ばいで うつす(うごいている ようすが 見える)。見るだけ
   function drawInset() {
     const I = G.inset; if (!I) return;
+    const EFi = G.editFx && G.editFx.inset, pop = EFi ? Math.max(.05, easeOutBack(clamp((G.editFx.t - EFi.delay) / EFi.dur, 0, 1))) : 1;
+    if (pop !== 1) { ctx.save(); const bw0 = Math.round((I.x1 - I.x0 + 1) * T * .5), bh0 = Math.round((I.y1 - I.y0 + 1) * T * .5); ctx.translate(W - bw0 - 5 + bw0 / 2, 5 + bh0 / 2); ctx.scale(pop, pop); ctx.translate(-(W - bw0 - 5 + bw0 / 2), -(5 + bh0 / 2)); try { drawInset0(I); } finally { ctx.restore(); } return; }
+    drawInset0(I);
+  }
+  function drawInset0(I) {
     const k = .5, rx = I.x0 * T, ry = I.y0 * T, rw = (I.x1 - I.x0 + 1) * T, rh = (I.y1 - I.y0 + 1) * T, bw = Math.round(rw * k), bh = Math.round(rh * k), bx = W - bw - 5, by = 5;
     const sv = { x: G.cam.x, y: G.cam.y, sx: G.sx };
     ctx.save(); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
