@@ -1041,11 +1041,11 @@
     return true;
   }
   function undoEdit() {
-    const E = G.edit, u = E.undo.pop(); if (!u) { SFX.bad(); return; }
+    const E = G.edit, u = E.undo.pop(); if (!u) { SFX.bad(); return; } E.minU = Math.min(E.minU === undefined ? E.undo.length : E.minU, E.undo.length); E.did = true;
     E.redo.push({ state: snapshot(), cost: u.cost, info: u.info }); restoreSnap(u.state); G.spent = Math.max(0, G.spent - u.cost); if (!practice) G.energy = Math.min(G.maxE, G.energy + u.cost); SFX.place(); E.step = 0; E.src = null; E.msg = '';
   }
   function redoEdit() {
-    const E = G.edit, r = E.redo.pop(); if (!r) { SFX.bad(); return; }
+    const E = G.edit, r = E.redo.pop(); if (!r) { SFX.bad(); return; } E.did = true;
     if (!practice && G.energy < r.cost) { E.redo.push(r); E.msg = 'エナジーが足りません'; SFX.bad(); return; }
     E.undo.push({ state: snapshot(), cost: r.cost, info: r.info }); restoreSnap(r.state); if (!practice) G.energy -= r.cost; G.spent += r.cost; SFX.place();
   }
@@ -1057,10 +1057,20 @@
   function blocksMap() { const m = new Map(); if (!G.level) return m; for (let y = 0; y < G.level.h; y++) for (let x = 0; x < G.level.w; x++) { const t = G.front[y][x]; if (isBlockT(t)) m.set(blkKey(x, y), { x, y, t, c: G.col[y][x] }); } return m; }
   function lockCells() { const s = new Set(); if (!G.level) return s; for (let y = 0; y < G.level.h; y++) for (let x = 0; x < G.level.w; x++) if (G.lock[y][x] === LOCK_ID.PLAYER && isBlockT(G.front[y][x])) s.add(blkKey(x, y)); return s; }
   const hexOf = (c) => (COLORS[c] || COLORS[0]).hex;
-  function noteStart(E) { E.startB = blocksMap(); E.startU = E.undo.length; E.startFilter = G.filter; E.startL = lockCells(); E.startAreas = (G.areas || []).length; E.startInset = JSON.stringify(G.inset); E.startSplit = JSON.stringify(G.split); E.startZoom = (G.zoomT || 0) > 0; }
-  function startEditFx(E, S) {
+  function noteStart(E) { E.startB = blocksMap(); E.startU = E.undo.length; E.minU = E.undo.length; E.startFilter = G.filter; E.startL = lockCells(); E.startAreas = (G.areas || []).length; E.startInset = JSON.stringify(G.inset); E.startSplit = JSON.stringify(G.split); E.startZoom = (G.zoomT || 0) > 0; }
+  // 動きの「はじまりの すがた」: この「なおす」で した編集のうち、いま のこっている いちばん さいしょの編集の 前の すがた。
+  // (編集→もどす→おなじ編集 を くりかえしても、もとの いちから 動く。まえの 「なおす」の編集を もどした ときも おなじ)
+  function baseOf(E, startB) {
+    const chain = E.undo.slice(Math.min(E.minU === undefined ? E.startU || 0 : E.minU, E.undo.length));
+    if (chain.length) { const sn = chain[0].state, B = new Map(); sn.front.forEach((row, y) => row.forEach((t, x) => { if (isBlockT(t)) B.set(blkKey(x, y), { x, y, t, c: sn.col[y][x] }); }));
+      const L = new Set(); sn.lock.forEach((row, y) => row.forEach((v, x) => { if (v === LOCK_ID.PLAYER && isBlockT(sn.front[y][x])) L.add(blkKey(x, y)); }));
+      return { B, filter: sn.filter, L, areas: (sn.areas || []).length, inset: JSON.stringify(sn.inset), split: JSON.stringify(sn.split), zoom: (sn.zt || 0) > 0, chain }; }
+    return { B: startB, filter: E.startFilter, L: E.startL, areas: E.startAreas, inset: E.startInset, split: E.startSplit, zoom: E.startZoom, chain: [] };
+  }
+  function startEditFx(E, startB) {
     if (window.__noEditFx) return; // ステージ検証ボット(scripts/stage_bot.js)は、時間を止めない
-    const infos = E.undo.slice(E.startU || 0).map((u) => u.info).filter(Boolean), lastOf = (names) => { for (let i = infos.length - 1; i >= 0; i--) if (names.indexOf(infos[i].tool) >= 0) return infos[i]; return null; };
+    const base = baseOf(E, startB), S = base.B;
+    const infos = base.chain.map((u) => u.info).filter(Boolean), lastOf = (names) => { for (let i = infos.length - 1; i >= 0; i--) if (names.indexOf(infos[i].tool) >= 0) return infos[i]; return null; };
     const tfI = lastOf(['transform']), srtI = lastOf(['sort']), pnI = lastOf(['painter']);
     const N = blocksMap(), recol = [], removed = [], added = [];
     for (const [k, b] of S) { const n = N.get(k); if (!n) removed.push(b); else if (n.t !== b.t || n.c !== b.c) recol.push({ x: b.x, y: b.y, t: n.t, c0: b.c, c1: n.c }); }
@@ -1086,15 +1096,15 @@
     for (const m of F.moves) F.hide.add(blkKey(m.dx, m.dy));
     for (const r of F.recol) F.rmap.set(blkKey(r.x, r.y), r);
     // ---- ブロックいがいの 道具 ----
-    if (E.startFilter !== G.filter) F.ff = { from: E.startFilter, to: G.filter, delay: 0, dur: .4 };
+    if (base.filter !== G.filter) F.ff = { from: base.filter, to: G.filter, delay: 0, dur: .4 };
     const nowL = lockCells();
-    for (const k of nowL) if (!E.startL.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: true }); }
-    for (const k of E.startL) if (!nowL.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: false }); }
+    for (const k of nowL) if (!base.L.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: true }); }
+    for (const k of base.L) if (!nowL.has(k)) { const [x, y] = k.split(',').map(Number); F.locks.push({ x, y, add: false }); }
     F.locks.forEach((l, i) => { l.delay = Math.min(.25, i * .02); l.dur = .34; F.lmap.set(blkKey(l.x, l.y), l); });
-    (G.areas || []).slice(E.startAreas || 0).forEach((a, i) => F.areas.push({ r: Object.assign({}, a), delay: i * .05, dur: .5 }));
-    if (G.inset && JSON.stringify(G.inset) !== E.startInset) F.inset = { delay: 0, dur: .42 };
-    if (G.split && JSON.stringify(G.split) !== E.startSplit) F.split = { dir: G.split.dir, delay: 0, dur: .45 };
-    if ((G.zoomT || 0) > 0 && !E.startZoom) F.zoom = { delay: 0, dur: .45 };
+    (G.areas || []).slice(base.areas || 0).forEach((a, i) => F.areas.push({ r: Object.assign({}, a), delay: i * .05, dur: .5 }));
+    if (G.inset && JSON.stringify(G.inset) !== base.inset) F.inset = { delay: 0, dur: .42 };
+    if (G.split && JSON.stringify(G.split) !== base.split) F.split = { dir: G.split.dir, delay: 0, dur: .45 };
+    if ((G.zoomT || 0) > 0 && !base.zoom) F.zoom = { delay: 0, dur: .45 };
     let total = 0; for (const a of [F.moves, F.recol, F.vanish, F.locks, F.areas]) for (const m of a) total = Math.max(total, m.delay + m.dur);
     for (const o of [F.ff, F.inset, F.split, F.zoom, F.band]) if (o) total = Math.max(total, o.delay + o.dur);
     if (total <= 0) return;

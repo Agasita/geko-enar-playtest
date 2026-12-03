@@ -208,6 +208,17 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const R2 = {}; let ok2 = true; for (const name of Object.keys(SCN)) for (const [lab, H] of [['off', H0], ['on', H1]]) { const r = runT(H, name); R2[name + '/' + lab] = r; if (!(r.plan && r.fx && r.same && r.ended && !r.err)) ok2 = false; }
       V.N2 = R2; add('N2 道具ごとの 実行アニメ(かたち・小窓・分割・まもる・フィルター): 演出ON/OFFどちらも、動きが出て、配置は かわらず、おわる', ok2, ok2 ? Object.keys(R2).length + '通り' : R2); }
 
+    // --- N3: 編集→もどす→おなじ編集 / 前の「なおす」の編集を もどして おなじ編集 でも、動きが 出る(もとの いちから) ---
+    { const spec = { tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } };
+      const runN3 = (H) => { const mv = (G) => (G.editFx ? G.editFx.moves.length : 0), drain = () => { for (let i = 0; i < 120; i++) H.step(DT); }, o = {};
+        const fresh = () => { start(H, 1, 33); for (let i = 0; i < 120; i++) H.step(DT); }, G = () => H.g.G;
+        fresh(); H.g.setEdit(true); H.g.runTool(Object.assign({}, spec)); H.g.undoEdit(); H.g.runTool(Object.assign({}, spec)); H.g.setEdit(false); o.sameSession = mv(G()); drain();
+        fresh(); H.g.setEdit(true); H.g.runTool(Object.assign({}, spec)); H.g.setEdit(false); drain(); H.g.setEdit(true); H.g.undoEdit(); H.g.runTool(Object.assign({}, spec)); H.g.setEdit(false); o.nextSession = mv(G()); drain();
+        fresh(); H.g.setEdit(true); H.g.runTool(Object.assign({}, spec)); H.g.setEdit(false); drain(); H.g.setEdit(true); H.g.undoEdit(); H.g.setEdit(false); o.undoOnly = mv(G()); drain();
+        return o; };
+      const n30 = runN3(H0), n31 = runN3(H1); V.N3 = { off: n30, on: n31 }; const okN3 = (o) => o.sameSession > 0 && o.nextSession > 0 && o.undoOnly > 0;
+      add('N3 「なおす」: 編集→もどす→おなじ編集、前の「なおす」の編集をもどして おなじ編集、もどすだけ でも、動きが 出る', okN3(n30) && okN3(n31), V.N3); }
+
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
     { // G1: ステージ開始のながい停止(紹介画面)中の入力
