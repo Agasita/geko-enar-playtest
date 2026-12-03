@@ -54,6 +54,7 @@ window.FX_DATA = {
     "stageClear": {
       "label": "ステージクリア",
       "steps": [
+        { "at": 0,    "type": "zoom", "amount": 0.035, "dur": 1.6, "ease": "inOutQuad" },
         { "at": 0,    "type": "ripple", "radius": 22, "dur": 0.4, "color": "#fff", "width": 1 },
         { "at": 0.1,  "type": "ripple", "radius": 40, "dur": 0.55, "color": "@" },
         { "at": 0.25, "type": "ripple", "radius": 60, "dur": 0.7, "color": "#FFF6C8" },
