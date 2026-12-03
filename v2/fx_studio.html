@@ -27,9 +27,13 @@ input[type=number]{width:64px}
 .step h4 .sp{flex:1}
 .prm{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0}
 .prm span.v{display:inline-block;min-width:34px;color:#cfe}
-#bar{position:relative;height:26px;background:#1a2138;border:1px solid var(--ln);border-radius:4px;margin:6px 0}
+#bar{position:relative;min-height:26px;touch-action:none;background:#1a2138;border:1px solid var(--ln);border-radius:4px;margin:6px 0}
 #bar i{position:absolute;top:3px;width:3px;height:18px;background:var(--ac);border-radius:2px}
-#bar b{position:absolute;top:0;width:1px;height:26px;background:#fff8}
+#bar b{position:absolute;top:0;bottom:0;width:2px;background:#fffc;pointer-events:none;z-index:3}
+#bar .tb{position:absolute;height:14px;border-radius:3px;background:#70AD47;color:#10200a;font-size:10px;line-height:14px;overflow:hidden;white-space:nowrap;cursor:grab;user-select:none;touch-action:none;opacity:.92}
+#bar .tb span{padding:0 4px;pointer-events:none}
+#bar .tb u{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:ew-resize;background:#0004}
+#bar .tb.shake,#bar .tb.flash,#bar .tb.hitstop{background:#E8B14A}#bar .tb.ripple,#bar .tb.zoom{background:#5BB6E8}#bar .tb.tone,#bar .tb.noise{background:#C58BE0}
 textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-space:pre}
 .stat{color:var(--sub);font-variant-numeric:tabular-nums}
 .hint{color:var(--sub);font-size:12px}
@@ -128,7 +132,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   });
 
   // ---- プレビュー ----
-  const fire = (x, y) => { FX.reset(); FX.load(data); blockHide = .3; FX.play(cur, { x: x === undefined ? BLOCK.x + 8 : x, y: y === undefined ? BLOCK.y + 8 : y, color: $('#col').value }); loopT = 0; };
+  const fire = (x, y) => { FX.reset(); FX.load(data); blockHide = .3; FX.play(cur, { x: x === undefined ? BLOCK.x + 8 : x, y: y === undefined ? BLOCK.y + 8 : y, color: $('#col').value }); loopT = 0; playT = 0; };
   function scene() {
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#9fd3f2'); g.addColorStop(1, '#d9eefb'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     for (let x = 0; x < W; x += 16) { ctx.fillStyle = '#7a5530'; ctx.fillRect(x, 134, 16, 46); ctx.fillStyle = '#5FAE3F'; ctx.fillRect(x, 134, 16, 3); ctx.fillStyle = '#5b3d20'; ctx.fillRect(x, 134 + 15, 16, 1); ctx.fillRect(x + 15, 137, 1, 43); }
@@ -140,6 +144,7 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
     const raw = Math.min(.1, (now - last) / 1000); last = now; fpsN++; fpsT += raw; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
     let dt = raw * ts;
     const frozen = hitstop > 0; if (frozen) hitstop -= raw;      // ヒットストップ = ゲーム時間だけが 止まる(ここでは ブロックの 消えるタイマー)
+    playT += raw * ts; { const ph = document.getElementById('ph'); if (ph) { ph.style.display = playT <= tbSpan ? '' : 'none'; ph.style.left = (playT / tbSpan * 100) + '%'; } }
     FX.update(dt, frozen); if (!frozen && blockHide > 0) blockHide -= dt;
     if ($('#loop').checked) { loopT += raw; if (loopT > 1.6) fire(); }
     ctx.save(); const z = FX.zoom; ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2 + (FX.shake ? (Math.random() - .5) * FX.shake : 0), -H / 2);
@@ -151,6 +156,10 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
   // ---- エディタUI ----
   const steps = () => data.presets[cur].steps;
   // ---- 元に戻す / やり直す: 編集のたびに 全体を スナップショット(render のたびに、変わっていれば 積む) ----
+  let tbSpan = 1.2, playT = 99;
+  const lenOf = (s) => s.type === 'particles' ? (Array.isArray(s.life) ? s.life[1] : (s.life || .5)) : s.type === 'hitstop' ? (s.sec || .05) : (s.type === 'shake' || s.type === 'flash') ? .12 : (s.dur || (s.type === 'ripple' ? .35 : .1));
+  const canResize = (s) => s.type === 'particles' || s.type === 'hitstop' || 'dur' in s || s.type === 'ripple' || s.type === 'zoom' || s.type === 'tone' || s.type === 'noise';
+  function setLen(s, v) { if (s.type === 'particles') { const l = Array.isArray(s.life) ? s.life : [s.life || .3, s.life || .5]; l[1] = Math.max(l[0], v); s.life = l; } else if (s.type === 'hitstop') s.sec = v; else s.dur = v; }
   const hist = []; let hp = -1, inUndo = false;
   function snap() { if (inUndo) return; const s = JSON.stringify({ data, cur }); if (hp >= 0 && JSON.parse(hist[hp]).d === JSON.stringify(data)) return; hist.length = hp + 1; hist.push(JSON.stringify({ d: JSON.stringify(data), cur })); if (hist.length > 100) hist.shift(); hp = hist.length - 1; undoBtns(); }
   function undoBtns() { const u = $('#undo'), r = $('#redo'); if (u) { u.disabled = hp <= 0; r.disabled = hp >= hist.length - 1; } }
@@ -162,9 +171,18 @@ textarea{width:100%;height:180px;font:12px/1.4 ui-monospace,monospace;white-spac
     $('#label').value = data.presets[cur].label || ''; $('#evt').value = Object.keys(data.events).filter(e => [].concat(data.events[e]).includes(cur)).join(', ');
     const box = $('#steps'); box.innerHTML = '';
     steps().forEach((s, i) => box.append(stepCard(s, i)));
-    // タイムライン(at の位置)
-    const bar = $('#bar'); bar.innerHTML = ''; const span = Math.max(1, ...steps().map(s => (s.at || 0) + .1));
-    steps().forEach(s => { const m = document.createElement('i'); m.style.left = 'calc(' + ((s.at || 0) / span * 100) + '% - 1px)'; m.title = NAMES[s.type] + ' @' + (s.at || 0) + 's'; bar.append(m); });
+    // タイムライン: 1ステップ = 1本の バー。バーを ドラッグで 開始時刻(at)、右はしを ドラッグで 長さ。いまの 再生位置は しろい線
+    const bar = $('#bar'); bar.innerHTML = ''; const st = steps(), span = Math.max(1.2, ...st.map(s => (s.at || 0) + lenOf(s) + .15)); tbSpan = span;
+    bar.style.height = (st.length * 16 + 8) + 'px';
+    st.forEach((s, i) => {
+      const m = document.createElement('div'); m.className = 'tb ' + s.type; const place = () => { m.style.left = ((s.at || 0) / span * 100) + '%'; m.style.width = 'max(7px,' + (lenOf(s) / span * 100) + '%)'; m.title = NAMES[s.type] + '  開始 ' + (s.at || 0).toFixed(2) + 's / 長さ ' + lenOf(s).toFixed(2) + 's'; m.firstChild.textContent = (i + 1) + ' ' + NAMES[s.type]; };
+      m.style.top = (4 + i * 16) + 'px'; m.innerHTML = '<span></span>'; const hd = document.createElement('u'); if (canResize(s)) m.append(hd); place();
+      const drag = (mode) => (e) => { e.preventDefault(); e.stopPropagation(); const el = e.currentTarget, r = bar.getBoundingClientRect(), x0 = e.clientX, a0 = s.at || 0, l0 = lenOf(s); let moved = false; try { el.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+        el.onpointermove = (ev) => { const dt = (ev.clientX - x0) / r.width * span; moved = true; if (mode === 'move') s.at = Math.max(0, Math.round((a0 + dt) * 100) / 100); else setLen(s, Math.max(.03, Math.round((l0 + dt) * 100) / 100)); place(); };
+        el.onpointerup = () => { el.onpointermove = el.onpointerup = null; if (moved) { render(); fire(); } }; };
+      m.onpointerdown = drag('move'); hd.onpointerdown = drag('len'); bar.append(m);
+    });
+    const ph = document.createElement('b'); ph.id = 'ph'; bar.append(ph);
     $('#json').value = JSON.stringify(data, null, 1);
   }
   function slider(label, min, max, step, val, on) {
