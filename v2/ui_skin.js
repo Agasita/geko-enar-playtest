@@ -212,6 +212,7 @@
   R('body.px .lv .bd.ck', 'width:calc(var(--fd,2px)*10)!important;');
   R('body.px .lv .sg', 'width:calc(var(--fd,2px)*9)!important;height:calc(var(--fd,2px)*10)!important;');
   R('body.px .lv .bd.pf', 'padding:0 calc(var(--fd,2px)*2)!important;');
+  R('body.px .screen header', 'flex-wrap:wrap;row-gap:' + s2 + ';'); // 画面が せまいと、ボタンが はみ出さずに 次の行へ
   R('body.px .lv', raised(PNL, 1) + 'padding:calc(var(--s)*1px)!important;margin-bottom:' + s2 + ';');
   R('body.px .lv:active', raised(PNLP) + '');
   R('body.px .bd,body.px .rk', 'border-radius:0!important;outline:' + s1 + ' solid ' + S.O + ';outline-offset:0;');
