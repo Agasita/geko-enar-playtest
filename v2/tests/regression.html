@@ -228,6 +228,14 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const n40 = runN4(H0), n41 = runN4(H1); V.N4 = { off: n40, on: n41 }; const okN4 = (o) => o.ok && o.stages === 2 && o.firstView && o.seen >= 1 && o.same && o.ended && !o.err;
       add('N4 2つの編集を いちどに した とき、1つずつ じゅんばんに 動く(1つめは「あとの姿」を見せ、2つめへ つづく)。配置は かわらず、終われば 消える', okN4(n40) && okN4(n41), V.N4); }
 
+    // --- N6: リフト(ガラス)に いろコピー しても、ブロックと おなじように 演出が 出る。リフトの いろは さいごに ただしく なる ---
+    { const runN6 = (H) => { start(H, 16, 36); for (let i = 0; i < 30; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true); const L = G.lifts[0], r = { x0: Math.floor(L.x / 16), y0: Math.floor(L.y / 16), x1: Math.floor((L.x + L.w - 1) / 16), y1: Math.floor((L.y + L.h - 1) / 16) };
+        const a = H.g.runTool({ tool: 'painter', srcCell: [14, 6], rect: r }), col = G.lifts[0].col; H.g.setEdit(false); const F = G.editFx; const n = F ? F.lifts.length : 0; let err = '';
+        try { for (let i = 0; i < 300 && G.editFx; i++) { H.step(DT); H.g.render(); } } catch (e) { err = String(e); }
+        return { ok: a.ok, n, same: G.lifts[0].col === col, ended: !G.editFx, err }; };
+      const n60 = runN6(H0), n61 = runN6(H1); V.N6 = { off: n60, on: n61 }; const okN6 = (o) => o.ok && o.n === 1 && o.same && o.ended && !o.err;
+      add('N6 リフトに いろコピー: ブロックと おなじ 演出が 出て、リフトの いろは さいごに ただしい', okN6(n60) && okN6(n61), V.N6); }
+
     // --- N5: はなれた 場所の 編集は、カメラが そこへ いって 見せる(見せたあと、エナーの 画面へ もどる) ---
     { const runN5 = (H) => { start(H, 1, 35); for (let i = 0; i < 120; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true); const x0 = G.cam.x;
         const a = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } }); H.g.setEdit(false); const F = G.editFx, hasCam = !!(F && F.cam); let maxX = G.cam.x, err = '';

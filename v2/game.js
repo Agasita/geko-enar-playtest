@@ -1060,7 +1060,7 @@
   function descOf(sn) {
     const B = new Map(), L = new Set();
     sn.front.forEach((row, y) => row.forEach((t, x) => { if (isBlockT(t)) { B.set(blkKey(x, y), { x, y, t, c: sn.col[y][x] }); if (sn.lock[y][x] === LOCK_ID.PLAYER) L.add(blkKey(x, y)); } }));
-    return { B, L, filter: sn.filter, areas: sn.areas || [], inset: JSON.stringify(sn.inset || null), split: JSON.stringify(sn.split || null), zoom: (sn.zt || 0) > 0 };
+    return { B, L, filter: sn.filter, areas: sn.areas || [], inset: JSON.stringify(sn.inset || null), split: JSON.stringify(sn.split || null), zoom: (sn.zt || 0) > 0, lc: sn.lc || [] };
   }
   function noteStart(E) { E.startSnap = snapshot(); E.startB = blocksMap(); E.startU = E.undo.length; E.minU = E.undo.length; }
   // ひとつの 編集ぶんの 動き(from=まえの すがた、to=あとの すがた)。view = この動きの あいだに 画面に 見せる 「あとの すがた」(さいごの 編集は null=いまの盤面)
@@ -1088,6 +1088,9 @@
     F.recol.forEach((r, i) => { r.delay = Math.min(.28, i * .02); r.dur = .3; });
     if (pnI && pnI.src && F.recol.length) { F.tool = 'painter'; F.recol.forEach((r, i) => { r.from = pnI.src; r.fd = Math.min(.24, i * .03); r.delay = r.fd + .2; r.dur = .26; F.drops.push(r); }); }
     F.vanish.forEach((v, i) => { v.delay = Math.min(.2, i * .02); v.dur = .26; });
+    // リフトの いろが かわった とき(いろコピー): ブロックと おなじように 絵の具が とどいて ぱっと かわる
+    F.lifts = []; if (ok && from.lc && to.lc) from.lc.forEach((c0, i) => { const L = G.lifts[i], c1 = to.lc[i]; if (L && c1 !== undefined && c0 !== c1) F.lifts.push({ i, c0, c1, r: { x0: Math.floor(L.x / T), y0: Math.floor(L.y / T), x1: Math.floor((L.x + L.w - 1) / T), y1: Math.floor((L.y + L.h - 1) / T) }, delay: 0, dur: .3 }); });
+    F.lifts.forEach((l, k) => { const L = G.lifts[l.i], n = F.recol.length + k; if (pnI && pnI.src) { F.tool = 'painter'; l.from = pnI.src; l.fd = Math.min(.24, n * .03); l.delay = l.fd + .2; l.dur = .26; l.x = (L.x + L.w / 2 - 8) / T; l.y = (L.y + L.h / 2 - 8) / T; l.c1 = l.c1; F.drops.push(l); } else l.delay = Math.min(.28, n * .02); });
     for (const m of F.moves) F.hide.add(blkKey(m.dx, m.dy));
     for (const r of F.recol) F.rmap.set(blkKey(r.x, r.y), r);
     // ---- ブロックいがいの 道具 ----
@@ -1100,7 +1103,7 @@
     if (to.split !== 'null' && to.split !== from.split) F.split = { dir: JSON.parse(to.split).dir, delay: 0, dur: .45 };
     if (to.zoom && !from.zoom) F.zoom = { delay: 0, dur: .45 };
     planCam(F);
-    let total = 0; for (const a of [F.moves, F.recol, F.vanish, F.locks, F.areas]) for (const m of a) total = Math.max(total, m.delay + m.dur);
+    let total = 0; for (const a of [F.moves, F.recol, F.vanish, F.locks, F.areas, F.lifts]) for (const m of a) total = Math.max(total, m.delay + m.dur);
     for (const o of [F.ff, F.inset, F.split, F.zoom, F.band]) if (o) total = Math.max(total, o.delay + o.dur);
     if (total <= 0) return null;
     F.total = total + .1; if (F.cam) F.total += .35; return F;
@@ -1115,7 +1118,7 @@
       if (a.sx !== undefined && a.kind !== 'pop') { xs.push(a.sx); ys.push(a.sy); } if (a.from) { xs.push(a.from[0]); ys.push(a.from[1]); }
       return [Math.min(...xs) * T, Math.min(...ys) * T, (Math.max(...xs) + 1) * T, (Math.max(...ys) + 1) * T];
     };
-    const items = []; for (const arr of [F.moves, F.recol, F.vanish, F.locks, F.areas]) for (const a of arr) items.push({ a, b: pts(a) });
+    const items = []; for (const arr of [F.moves, F.recol, F.vanish, F.locks, F.areas, F.lifts]) for (const a of arr) items.push({ a, b: pts(a) });
     if (!items.length) return;
     items.sort((p, q) => p.a.delay - q.a.delay);
     for (const it of items) { // 画面に おさまる ものどうしを ひとまとめに
@@ -1169,6 +1172,7 @@
     }
     for (const m of F.moves) if (!m.arr && F.t >= m.delay + m.dur) { m.arr = true; F.hide.delete(blkKey(m.dx, m.dy)); const x = m.dx * T + 8, y = m.dy * T + 8, hex = hexOf(m.c); fire('block.settle', x, y, hex, () => { spawnParts(x, y + 6, 4, hex, 40); if (snd()) SFX.place(); }); }
     for (const r of F.recol) if (!r.fx && F.t >= r.delay) { r.fx = true; const x = r.x * T + 8, y = r.y * T + 8, hex = hexOf(r.c1); fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (snd()) SFX.place(); }); }
+    for (const l of F.lifts) if (!l.fx && F.t >= l.delay) { l.fx = true; const L = G.lifts[l.i], x = L.x + L.w / 2, y = L.y + L.h / 2, hex = hexOf(l.c1); fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (snd()) SFX.place(); }); }
     for (const v of F.vanish) if (!v.fx && F.t >= v.delay) { v.fx = true; const x = v.x * T + 8, y = v.y * T + 8, hex = hexOf(v.c); fire('block.vanish', x, y, hex, () => { spawnParts(x, y, 7, hex, 60); SFX.hit(); }); }
     for (const l of F.locks) if (!l.fx && F.t >= l.delay + l.dur * .55) { l.fx = true; const x = l.x * T + 8, y = l.y * T + 8; fire(l.add ? 'sheet.lock' : 'sheet.unlock', x, y, l.add ? '#F5C842' : '#9AA7C0', () => { spawnParts(x, y, 5, l.add ? '#F5C842' : '#C8D1E4', 40); if (snd()) tone(l.add ? 900 : 1300, l.add ? 500 : 800, .07, 'square', .03); }); }
     for (const a of F.areas) if (!a.fx && F.t >= a.delay) { a.fx = true; const x = (a.r.x0 + a.r.x1 + 1) * T / 2, y = (a.r.y0 + a.r.y1 + 1) * T / 2; fire('sheet.print', x, y, '#5B9BD5', () => { spawnRing(x, y, 10, 50, '#5B9BD5'); tone(500, 1000, .15, 'triangle', .05); }); }
@@ -1180,6 +1184,7 @@
   function lockIcon(x, y, a, sc, dy) { ctx.save(); ctx.globalAlpha = a; ctx.translate(Math.round(x + 8), Math.round(y + 8 + dy)); if (sc !== 1) ctx.scale(sc, sc); ctx.translate(-8, -8); if (SOLID) drawLock(0, 0); else { ctx.fillStyle = '#1F2A44'; ctx.fillRect(9, 1, 6, 7); icon(LOCK, 10, 2, '#F5C842'); } ctx.restore(); }
   function drawEditFx(cx, cy) {
     const F = G.editFx; if (!F) return;
+    for (const l of F.lifts || []) { const q = (F.t - l.delay) / l.dur, L = G.lifts[l.i]; if (!L || q <= 0 || q >= 1) continue; ctx.save(); ctx.globalAlpha = (1 - q) * .7; ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(L.x - cx), Math.round(L.y - cy), L.w, L.h); ctx.restore(); }
     for (const v of F.vanish) { const q = clamp((F.t - v.delay) / v.dur, 0, 1); if (q >= 1) continue; ghostBlock(v.t, v.c, v.x * T - cx, v.y * T - cy, 1 - q, 1 - q * .5, 1 - q * .5, 0); }
     for (const m of F.moves) {
       const q = (F.t - m.delay) / m.dur; if (m.arr) continue;
@@ -1897,10 +1902,11 @@
   }
   // 編集の 動きの とちゅう(まだ 先の編集が のこっている あいだ)は、その「あとの すがた」を 画面に 見せる
   function render() {
-    const V = G.editFx && G.editFx.view; if (!V || !G.level) { render0(); return; }
-    const sv = { front: G.front, col: G.col, lock: G.lock, filter: G.filter, inset: G.inset, split: G.split, areas: G.areas, zoomT: G.zoomT };
-    G.front = V.front; G.col = V.col; G.lock = V.lock; G.filter = V.filter; G.inset = V.inset; G.split = V.split; G.areas = V.areas; G.zoomT = V.zt || 0;
-    try { render0(); } finally { Object.assign(G, sv); }
+    const F = G.editFx, V = F && F.view; if (!F || !G.level) { render0(); return; }
+    const sv = { front: G.front, col: G.col, lock: G.lock, filter: G.filter, inset: G.inset, split: G.split, areas: G.areas, zoomT: G.zoomT }, lcs = G.lifts.map((L) => L.col);
+    if (V) { G.front = V.front; G.col = V.col; G.lock = V.lock; G.filter = V.filter; G.inset = V.inset; G.split = V.split; G.areas = V.areas; G.zoomT = V.zt || 0; if (V.lc) V.lc.forEach((c, i) => { if (G.lifts[i]) G.lifts[i].col = c; }); }
+    for (const l of F.lifts || []) if (!l.fx && G.lifts[l.i]) G.lifts[l.i].col = l.c0; // とどくまでは、もとの いろ
+    try { render0(); } finally { Object.assign(G, sv); G.lifts.forEach((L, i) => { L.col = lcs[i]; }); }
   }
   function render0() {
     if (!G.level) return;
