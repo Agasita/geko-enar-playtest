@@ -1099,10 +1099,44 @@
     if (to.inset !== 'null' && to.inset !== from.inset) F.inset = { delay: 0, dur: .42 };
     if (to.split !== 'null' && to.split !== from.split) F.split = { dir: JSON.parse(to.split).dir, delay: 0, dur: .45 };
     if (to.zoom && !from.zoom) F.zoom = { delay: 0, dur: .45 };
+    planCam(F);
     let total = 0; for (const a of [F.moves, F.recol, F.vanish, F.locks, F.areas]) for (const m of a) total = Math.max(total, m.delay + m.dur);
     for (const o of [F.ff, F.inset, F.split, F.zoom, F.band]) if (o) total = Math.max(total, o.delay + o.dur);
     if (total <= 0) return null;
-    F.total = total + .1; return F;
+    F.total = total + .1; if (F.cam) F.total += .35; return F;
+  }
+  // 画面の外で 起きた 編集は、カメラが そこへ いって 見せる。はなれた 場所が 何か所も あれば、じゅんばんに 追う
+  function planCam(F) {
+    if (G.split || !G.level) return;
+    const lv = G.level, home = camTarget(), pad = 10, cl = [];
+    const pts = (a) => { // 1つの 動きが かかわる 場所(ピクセル。左上x,y と 右下x,y)
+      if (a.r) return [a.r.x0 * T, a.r.y0 * T, (a.r.x1 + 1) * T, (a.r.y1 + 1) * T];
+      const xs = [a.dx !== undefined ? a.dx : a.x], ys = [a.dy !== undefined ? a.dy : a.y];
+      if (a.sx !== undefined && a.kind !== 'pop') { xs.push(a.sx); ys.push(a.sy); } if (a.from) { xs.push(a.from[0]); ys.push(a.from[1]); }
+      return [Math.min(...xs) * T, Math.min(...ys) * T, (Math.max(...xs) + 1) * T, (Math.max(...ys) + 1) * T];
+    };
+    const items = []; for (const arr of [F.moves, F.recol, F.vanish, F.locks, F.areas]) for (const a of arr) items.push({ a, b: pts(a) });
+    if (!items.length) return;
+    items.sort((p, q) => p.a.delay - q.a.delay);
+    for (const it of items) { // 画面に おさまる ものどうしを ひとまとめに
+      let hit = null;
+      for (const c of cl) { const x0 = Math.min(c.b[0], it.b[0]), y0 = Math.min(c.b[1], it.b[1]), x1 = Math.max(c.b[2], it.b[2]), y1 = Math.max(c.b[3], it.b[3]); if (x1 - x0 <= W - pad * 2 && y1 - y0 <= H - pad * 2) { hit = c; c.b = [x0, y0, x1, y1]; break; } }
+      if (!hit) { if (cl.length < 4) { cl.push({ b: it.b.slice(), items: [] }); hit = cl[cl.length - 1]; } else { hit = cl.reduce((m, c) => Math.hypot((c.b[0] + c.b[2] - it.b[0] - it.b[2]) / 2, (c.b[1] + c.b[3] - it.b[1] - it.b[3]) / 2) < Math.hypot((m.b[0] + m.b[2] - it.b[0] - it.b[2]) / 2, (m.b[1] + m.b[3] - it.b[1] - it.b[3]) / 2) ? c : m); } }
+      hit.items.push(it);
+    }
+    const inHome = (b) => b[0] >= home.x + pad && b[2] <= home.x + W - pad && b[1] >= home.y + pad && b[3] <= home.y + H - pad;
+    if (cl.every((c) => inHome(c.b))) return; // ぜんぶ いまの 画面の なか。カメラは うごかさない
+    const plan = []; let at = 0;
+    for (const c of cl) {
+      let span = 0; for (const it of c.items) span = Math.max(span, it.a.delay + it.a.dur);
+      const vis = inHome(c.b), tx = vis ? home.x : clamp((c.b[0] + c.b[2]) / 2 - W / 2, 0, Math.max(0, lv.w * T - W)), ty = vis ? home.y : clamp((c.b[1] + c.b[3]) / 2 - H / 2, 0, Math.max(0, lv.h * T - H));
+      const same = plan.length && Math.abs(plan[plan.length - 1].x - tx) < 1 && Math.abs(plan[plan.length - 1].y - ty) < 1; // おなじ ところなら そのまま つづける
+      const t0 = at + (same ? .05 : plan.length ? .4 : .3); // カメラが つくまで すこし まつ
+      for (const it of c.items) { it.a.delay += t0; if (it.a.fd !== undefined) it.a.fd += t0; }
+      if (!same) plan.push({ t0: at, x: tx, y: ty }); at = t0 + span;
+    }
+    plan.push({ t0: at + .05, x: home.x, y: home.y });
+    F.cam = plan;
   }
   // 「なおす」を 終えたとき。編集を ひとつずつ、じゅんばんに 見せる(2つの編集を いちどに しても、2つめの 演出も ちゃんと 見える)
   function startEditFx(E, startB) {
@@ -1123,6 +1157,7 @@
     const fire = (ev, x, y, hex, legacy) => { if (F.nfx++ < 12) fxEmit(ev, x, y, hex, legacy, undefined); else legacy(); }; // 音まで ならす 演出は 数を おさえる
     const snd = () => { if (!F.snd || F.t - F.snd > .05) { F.snd = F.t; return true; } return false; };
     const pcx = G.p.x + 5, pcy = G.p.y + 7;
+    if (F.cam) { let k = null; for (const c of F.cam) if (F.t >= c.t0) k = c; if (k) { const f = Math.min(1, dt * 9); G.cam.x += (k.x - G.cam.x) * f; G.cam.y += (k.y - G.cam.y) * f; } } // 起きている 場所を カメラが 追う
     if (!F.go) { F.go = true; // 道具ぜんたいの ひとつの 合図(はじまり)
       if (F.tool === 'transform') fire('sheet.flip', pcx, pcy, '#70AD47', () => tone(500, 900, .18, 'triangle', .05));
       if (F.band) fire('sheet.sort', (F.band.r.x0 + F.band.r.x1 + 1) * T / 2, (F.band.r.y0 + F.band.r.y1 + 1) * T / 2, '#70AD47', () => { tone(300, 650, .2, 'triangle', .05); noise(.12, .03); });

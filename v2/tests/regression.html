@@ -228,6 +228,15 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const n40 = runN4(H0), n41 = runN4(H1); V.N4 = { off: n40, on: n41 }; const okN4 = (o) => o.ok && o.stages === 2 && o.firstView && o.seen >= 1 && o.same && o.ended && !o.err;
       add('N4 2つの編集を いちどに した とき、1つずつ じゅんばんに 動く(1つめは「あとの姿」を見せ、2つめへ つづく)。配置は かわらず、終われば 消える', okN4(n40) && okN4(n41), V.N4); }
 
+    // --- N5: はなれた 場所の 編集は、カメラが そこへ いって 見せる(見せたあと、エナーの 画面へ もどる) ---
+    { const runN5 = (H) => { start(H, 1, 35); for (let i = 0; i < 120; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true); const x0 = G.cam.x;
+        const a = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } }); H.g.setEdit(false); const F = G.editFx, hasCam = !!(F && F.cam); let maxX = G.cam.x, err = '';
+        try { for (let i = 0; i < 400 && G.editFx; i++) { H.step(DT); H.g.render(); maxX = Math.max(maxX, G.cam.x); } } catch (e) { err = String(e); }
+        for (let i = 0; i < 120; i++) H.step(DT);
+        return { ok: a.ok, hasCam, x0: Math.round(x0), maxX: Math.round(maxX), back: Math.round(G.cam.x), ended: !G.editFx, err }; };
+      const n50 = runN5(H0), n51 = runN5(H1); V.N5 = { off: n50, on: n51 }; const okN5 = (o) => o.ok && o.hasCam && o.maxX > o.x0 + 100 && o.back < o.maxX - 60 && o.ended && !o.err;
+      add('N5 はなれた 場所の 編集は、カメラが そこへ いって 見せ、そのあと エナーの 画面へ もどる', okN5(n50) && okN5(n51), V.N5); }
+
     // --- G: リトライ・ステージ遷移・編集モードの出入り ---
     const Gt = {};
     { // G1: ステージ開始のながい停止(紹介画面)中の入力
