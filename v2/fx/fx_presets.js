@@ -538,6 +538,7 @@ window.FX_DATA = {
     {
      "at": 0,
      "type": "ripple",
+     "ratio": 0.35,
      "radius": 12,
      "dur": 0.18,
      "color": "#fff",
@@ -596,6 +597,7 @@ window.FX_DATA = {
     {
      "at": 0,
      "type": "ripple",
+     "ratio": 0.35,
      "radius": 8,
      "dur": 0.2,
      "color": "#fff",
@@ -747,6 +749,7 @@ window.FX_DATA = {
     {
      "at": 0,
      "type": "ripple",
+     "ratio": 0.35,
      "radius": 10,
      "dur": 0.35,
      "color": "#FFD6E4"

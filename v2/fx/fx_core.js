@@ -99,7 +99,7 @@
         case 'shake': FX.shake = Math.max(FX.shake, (s.amp === undefined ? 4 : s.amp) * I * ((s.byPower && pw !== undefined) ? .5 + pw : 1)); break;
         case 'flash': FX.flash = Math.max(FX.flash, (s.value === undefined ? .2 : s.value) * Math.min(1, I)); break;
         case 'hitstop': if (FX.config.allowHitstop) FX.hooks.hitstop((s.sec === undefined ? .06 : s.sec) * Math.min(1, I)); break; // ← ゲーム時間を止める唯一の step
-        case 'ripple': if (R.length < MAX_R) R.push({ x: tl.x, y: tl.y, r0: s.from || 2, r1: (s.radius || 20) * (.6 + .4 * I), t: 0, dur: s.dur || .35, col: s.color === '@' || !s.color ? (tl.color || '#fff') : s.color, w: s.width || 1, ease: E[s.ease] || E.outCubic, fz: s.freeze !== false }); break;
+        case 'ripple': if (R.length < MAX_R) R.push({ x: tl.x, y: tl.y, r0: s.from || 2, r1: (s.radius || 20) * (.6 + .4 * I), t: 0, dur: s.dur || .35, col: s.color === '@' || !s.color ? (tl.color || '#fff') : s.color, w: s.width || 1, ry: s.ratio || 1, ease: E[s.ease] || E.outCubic, fz: s.freeze !== false }); break;
         case 'zoom': FX.zoom = 1; FX.tween(FX, { zoom: 1 + (s.amount || .05) * I }, (s.dur || .1) * .4, s.ease || 'outQuad', () => FX.tween(FX, { zoom: 1 }, (s.dur || .1) * .6, 'inOutQuad')); break;
         case 'wave': if (W.length < 8) W.push({ cx: Math.floor(tl.x / 16) + (s.ox || 0), cy: Math.floor(tl.y / 16) + (s.oy || 0), t: 0, speed: s.speed || 20, dur: s.dur || .35, col: s.color === '@' || !s.color ? (tl.color || '#fff') : s.color, a: (s.alpha === undefined ? .5 : s.alpha) * Math.min(1, I), metric: s.metric || 'euclid', r: s.radius || 6, ry: s.radiusY || s.radius || 6, blocks: s.blocks !== false, mode: s.mode || 'fill', fz: s.freeze !== false }); break;
         case 'frame': if (FR.length < 8) FR.push({ x: Math.floor(tl.x / 16) + (s.ox || 0), y: Math.floor(tl.y / 16) + (s.oy || 0), w: s.w || 1, h: s.h || 1, fx: (s.from && s.from[0]) || 0, fy: (s.from && s.from[1]) || 0, move: s.move || 0, t: 0, dur: s.dur || .5, col: s.color === '@' || !s.color ? (tl.color || '#fff') : s.color, grow: s.grow || 0, ease: E[s.ease] || E.outCubic, fz: s.freeze !== false }); break;
@@ -165,9 +165,9 @@
       ctx.fillStyle = q.col; ctx.fillRect(Math.round(q.x - cx), Math.round(q.y - cy), s, s);
     }
     for (const r of R) { // 波紋: 1ドットの 円(ドット絵に なじむよう 角を 丸めた 点の輪)
-      const k = r.ease(r.t / r.dur), rad = r.r0 + (r.r1 - r.r0) * k, n = Math.max(8, Math.round(rad * 2.2)), a = ctx.globalAlpha;
+      const k = r.ease(r.t / r.dur), rad = r.r0 + (r.r1 - r.r0) * k, n = Math.max(8, Math.round(rad * 2.2 * (r.ry < 1 ? 1.6 : 1))), a = ctx.globalAlpha;
       ctx.globalAlpha = a * (1 - r.t / r.dur); ctx.fillStyle = r.col;
-      for (let j = 0; j < n; j++) { const t = j / n * 6.2832; ctx.fillRect(Math.round(r.x - cx + Math.cos(t) * rad), Math.round(r.y - cy + Math.sin(t) * rad), r.w, r.w); }
+      for (let j = 0; j < n; j++) { const t = j / n * 6.2832; ctx.fillRect(Math.round(r.x - cx + Math.cos(t) * rad), Math.round(r.y - cy + Math.sin(t) * rad * r.ry), r.w, r.w); }
       ctx.globalAlpha = a;
     }
   };
