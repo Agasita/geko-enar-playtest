@@ -234,6 +234,6 @@
       const i = document.createElement('i'); i.className = 'g'; i.dataset.g = key; b.insertBefore(i, t); t.textContent = rest ? ' ' + rest.trim() : '';
     });
   }
-  const start = () => { const run = () => { fix(); pixelize(); }; window.UISKIN.redo = () => { run(); }; run(); const o = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] }; window.addEventListener('resize', () => setTimeout(run, 150)); window.addEventListener('orientationchange', () => setTimeout(run, 300)); const mo = new MutationObserver(() => { mo.disconnect(); run(); mo.observe(document.body, o); }); mo.observe(document.body, o); };
+  const start = () => { const run = () => { fix(); pixelize(); }; window.UISKIN.redo = () => { run(); }; run(); requestAnimationFrame(() => { const e = document.getElementById('skin-wait'); if (e) e.remove(); }); const o = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] }; window.addEventListener('resize', () => setTimeout(run, 150)); window.addEventListener('orientationchange', () => setTimeout(run, 300)); const mo = new MutationObserver(() => { mo.disconnect(); run(); mo.observe(document.body, o); }); mo.observe(document.body, o); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
