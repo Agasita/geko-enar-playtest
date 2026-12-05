@@ -76,10 +76,10 @@
     build(m) { m.floor(); m.lb(4, 4, 6, 9); m.blk(7, 5, 0); m.blk(8, 5, 0); m.blk(9, 5, 0); for (let x = 4; x <= 6; x++) m.judge(x, 3, 'exist', 0, 0); m.door(14, 0, 10, 0); m.flag = [18, 9]; },
     sol: [{ edits: [{ tool: 'merge', rect: { x0: 4, y0: 4, x1: 6, y1: 9 } }] }, { edits: [{ tool: 'sort', rect: { x0: 4, y0: 5, x1: 9, y1: 5 }, opts: { sort: 'L' } }] }] }));
 
-  L.push(make({ id: 'EX-2', name: 'あつさを えらぶ', w: 26, tools: ['merge', 'unmerge'], energy: 20,
-    hints: [{ x: 1, text: '2×6の紫。「あつさ」を かえると、足場の 高さと、うごく きょりが かわる（てっぺんの 高さは かわらない）' }],
+  L.push(make({ id: 'EX-2', name: 'むきと でばを えらぶ', w: 26, tools: ['merge', 'unmerge'], energy: 20,
+    hints: [{ x: 1, text: '2×6の紫。「むき」（たて・よこ）と「はじめの いち」を えらんで 結合。コアは いらない。あつさは 1こ ごてい' }],
     build(m) { m.floor(); m.lb(6, 4, 7, 9); m.rect(8, 4, 22, 4, '#'); m.flag = [20, 3]; },
-    sol: [{ edits: [{ tool: 'merge', rect: { x0: 6, y0: 4, x1: 7, y1: 9 }, opts: { liftK: 1 } }] }] }));
+    sol: [{ edits: [{ tool: 'merge', rect: { x0: 6, y0: 4, x1: 7, y1: 9 }, opts: { liftAxis: 'v' } }] }] }));
 
   L.push(make({ id: 'EX-3', name: 'こおりのリフト（コア＋氷）', w: 26, tools: ['merge', 'unmerge'], energy: 12, liftrule: 'core',
     hints: [{ x: 1, text: '紫の「コア」と 氷（青）を いっしょに 結合。コアが 下だから、下から でる。氷の足場は すべるよ' }],
