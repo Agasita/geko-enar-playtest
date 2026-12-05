@@ -161,7 +161,7 @@
   <div class="op-box">
     <h2>せってい <small>（えらんで「この設定で はじめる」。URLを わけなくて いい）</small></h2>
     <div class="op-row"><b>ステージ</b><span id="o-set"></span></div>
-    <div class="op-row"><b>結合リフト</b><span id="o-liftmode"></span><small>リフト試験8面の、結合したリフトが ブロックに ふれたとき（試験実装）</small></div>
+    <div class="op-row"><b>結合リフト</b><span id="o-liftmode"></span><small>結合したリフトが ブロックに ふれたとき（ステージ配置のリフトと おなじく「おして はこぶ」が ふつう）</small></div>
     <div class="op-row"><b>リフトの 結合ルール</b><span id="o-liftrule"></span><small>どのブロックを結合して リフトに できるか（試験実装）。コア＝紫のブロックを1つ ふくめる。コアの いちで、リフトの でばが きまる</small></div>
     <div class="op-row"><b>判定セルと リフト</b><span id="o-liftjudge"></span><small>判定セル（存在・色）が、結合リフトの あしばを「ブロックが ある」と かぞえるか</small></div>
     <div class="op-row"><b>なおす の 操作</b><span id="o-ring"></span></div>
@@ -193,7 +193,7 @@
     radios('#o-set', 'set', [['', '通常（54面）'], ['uc', 'ユースケース60案（U01〜U60）'], ['pz', 'パズル検証13面（P01〜P13）'], ['lf', 'リフト試験8面（LF-1〜LF-8・結合リフト）']]);
     // ステージセットは uc / pz の どちらか
     var setEl = $('#o-set'); setEl.querySelectorAll('input').forEach(function (r, i) { r.checked = i === 0 ? (!sel.uc && !sel.pz && !sel.lf) : i === 1 ? !!sel.uc : i === 2 ? !!sel.pz : !!sel.lf; r.onchange = function () { sel.uc = i === 1 ? '1' : ''; sel.pz = i === 2 ? '1' : ''; sel.lf = i === 3 ? '1' : ''; now(); }; });
-    radios('#o-liftmode', 'liftmode', [['', 'ステージごとの きめ（ふつうは とまる）'], ['A', 'いつも とまる（おさない）'], ['B', 'いつも おして はこぶ']]);
+    radios('#o-liftmode', 'liftmode', [['', 'ステージごとの きめ（ふつうは おして はこぶ。試験面は とまる）'], ['A', 'いつも とまる（おさない）'], ['B', 'いつも おして はこぶ']]);
     radios('#o-liftrule', 'liftrule', [['', 'ステージごとの きめ'], ['purple', '紫のブロックだけ'], ['core', 'コア＋おなじブロック'], ['free', 'おなじブロックなら なんでも']]);
     radios('#o-liftjudge', 'liftjudge', [['', 'ステージごとの きめ（ふつうは かぞえる）'], ['1', 'かぞえる'], ['0', 'かぞえない']]);
     radios('#o-ring', 'ring', [['', 'ふつう（下の ボタン）'], ['1', 'リングコマンド（長押し）'], ['menu', '右クリックメニューふう（長押し）']]);

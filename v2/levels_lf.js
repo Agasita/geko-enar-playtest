@@ -1,7 +1,7 @@
 /* 結合・分割リフト(試験実装)の検証ステージ集(LF-1〜)。ひらきかた: v2/index.html?lf=1 （公開版には ふくまれない。 levels.js のあとに よみこまれ、LEVELS を おきかえる）
    ・ 紫の「リフトブロック」(いろ6)を、一列に 2つ以上 「セルの結合」すると、その範囲を往復する リフトになる。「結合の解除」で もとの ブロックに もどる。
    ・ 結合ルール(level.liftrule): purple=紫だけ / core=コア(紫)1つ＋おなじブロック(コアの いちが でばを きめる) / free=おなじブロックなら なんでも。EX-1〜8 は 拡張PoC。
-   ・ ブロックとの干渉は、ふつうは「とまる」(モードA)。URLに &liftmode=B を つけると、おして はこぶ・もろいものは つぶす(モードB)。LF-8 は モードBで あそぶ(ステージ側で きめている)。
+   ・ ブロックとの干渉は、ゲーム全体の ふつうは「おして はこぶ」(モードB)。この試験ステージは、きめが なければ「とまる」(モードA)。URLに &liftmode=B/A で いつも そちらに できる。LF-8・EX-1 は モードB(ステージ側で きめている)。
    ・ 解き方(solution)は、どの面も 盤面テスト(tests/regression.html の N11〜)で「その手順で リフトが ねらいの 高さ・位置まで うごく」ことまで たしかめてある。クリアまでの 通しプレイは 人の 実機確認が 必要。 */
 (function () {
   'use strict';
@@ -26,7 +26,7 @@
     def.build(m);
     for (const r of front) for (let x = 0; x < r.length; x++) if (r[x] === 'S') r[x] = 'B';
     return {
-      id: def.id, name: def.name, world: 1, w, h, tools: def.tools || [], energy: def.energy !== undefined ? def.energy : 20, liftmode: def.liftmode, liftrule: def.liftrule, liftjudge: def.liftjudge,
+      id: def.id, name: def.name, world: 1, w, h, tools: def.tools || [], energy: def.energy !== undefined ? def.energy : 20, liftmode: def.liftmode || 'A', liftrule: def.liftrule, liftjudge: def.liftjudge,
       front: front.map(r => r.join('')), color, lock,
       ents: m.ents, lifts: m.lifts, switches: m.switches, doors: m.doors, judges: m.judges, gems: m.gems, sparks: m.sparks, checks: m.checks, start: m.start, flag: m.flag,
       hints: def.hints || [], solution: def.sol || [], bg: '#C7B9EE', bg2: '#B8A8E6', par: 0, note: def.note,

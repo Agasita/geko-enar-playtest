@@ -16,7 +16,7 @@
     { n: 'リフト', hex: '#B79BE0', hi: '#E4D6F7', lo: '#5B3A8C', fx: '単体では ふつうの足場。2つ以上を一列に「結合」すると、その範囲を往復するリフトになる（試験実装）' },
   ];
   const GLASS = 5, LIFTB = 6; // LIFTB = リフトブロックの いろ(試験実装。ステージに おくときは、いろ6の ブロック)
-  let LIFT_MODE = /[?&]liftmode=B/i.test(location.search) ? 'B' : 'A', LIFT_FORCED = /[?&]liftmode=/i.test(location.search); // 結合リフトが ブロックに ふれたとき: A=とまる(おさない・つぶさない) / B=おして はこぶ・もろいものは つぶす(いまの リフトと おなじ)
+  let LIFT_MODE = /[?&]liftmode=A/i.test(location.search) ? 'A' : 'B', LIFT_FORCED = /[?&]liftmode=/i.test(location.search); // 結合リフトが ブロックに ふれたとき: B(ふつう)=おして はこぶ・もろいものは つぶす(ステージの リフトと おなじ) / A=とまる(おさない・つぶさない)
   let LIFT_RULE = ((/[?&]liftrule=(purple|core|free)/i.exec(location.search) || [])[1] || '').toLowerCase(), LIFTJ = /[?&]liftjudge=0/.test(location.search) ? 0 : (/[?&]liftjudge=1/.test(location.search) ? 1 : null); // 結合のルール(purple/core/free)と、判定セルが リフトの あしばを「ブロックが ある」と かぞえるか(0=かぞえない)
   const liftRule = () => LIFT_RULE || (G.level && G.level.liftrule) || 'free', liftJudge = () => LIFTJ !== null ? !!LIFTJ : !(G.level && G.level.liftjudge === false);
   const liftMode = () => (!LIFT_FORCED && G.level && G.level.liftmode) || LIFT_MODE; // URLや開発用の指定が なければ、ステージごとの きめ(level.liftmode)を つかう
@@ -2966,7 +2966,7 @@
     },
     step(n) { for (let i = 0; i < n; i++) stepOnce(DT); },
     start(i) { UI.start(i); G.paused = true; },
-    setLiftMode(m) { if (m === null) { LIFT_MODE = /[?&]liftmode=B/i.test(location.search) ? 'B' : 'A'; LIFT_FORCED = /[?&]liftmode=/i.test(location.search); } else { LIFT_MODE = m === 'B' ? 'B' : 'A'; LIFT_FORCED = true; } }, getLiftMode() { return liftMode(); }, setLiftRule(m) { LIFT_RULE = /^(purple|core|free)$/.test(m) ? m : ''; }, setLiftJudge(v) { LIFTJ = v === null ? null : (v ? 1 : 0); }, // 結合リフトの ブロックとの干渉: A=とまる / B=おして はこぶ(開発用)
+    setLiftMode(m) { if (m === null) { LIFT_MODE = /[?&]liftmode=A/i.test(location.search) ? 'A' : 'B'; LIFT_FORCED = /[?&]liftmode=/i.test(location.search); } else { LIFT_MODE = m === 'B' ? 'B' : 'A'; LIFT_FORCED = true; } }, getLiftMode() { return liftMode(); }, setLiftRule(m) { LIFT_RULE = /^(purple|core|free)$/.test(m) ? m : ''; }, setLiftJudge(v) { LIFTJ = v === null ? null : (v ? 1 : 0); }, // 結合リフトの ブロックとの干渉: A=とまる / B=おして はこぶ(開発用)
   };
 })();
 
