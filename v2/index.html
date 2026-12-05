@@ -161,6 +161,7 @@
   <div class="op-box">
     <h2>せってい <small>（えらんで「この設定で はじめる」。URLを わけなくて いい）</small></h2>
     <div class="op-row"><b>ステージ</b><span id="o-set"></span></div>
+    <div class="op-row"><b>結合リフト</b><span id="o-liftmode"></span><small>リフト試験8面の、結合したリフトが ブロックに ふれたとき（試験実装）</small></div>
     <div class="op-row"><b>なおす の 操作</b><span id="o-ring"></span></div>
     <div class="op-row"><b>見た目</b><span id="o-gfx"></span></div>
     <div class="op-row"><b>エナーの絵</b><span id="o-hero"></span><small>新しい見た目のとき。「新しいエナー」をえらぶと、見た目も 新しい見た目に なる</small></div>
@@ -179,7 +180,7 @@
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); }, q = new URLSearchParams(location.search), KEY = 'geko-enar-opts';
-  var KEYS = ['uc', 'pz', 'ring', 'gfx', 'hero', 'ui', 'mine', 'ts', 'blocks', 'brown', 'steel', 'lava', 'ice', 'fx', 'look', 'skin', 'dev'];
+  var KEYS = ['uc', 'pz', 'lf', 'liftmode', 'ring', 'gfx', 'hero', 'ui', 'mine', 'ts', 'blocks', 'brown', 'steel', 'lava', 'ice', 'fx', 'look', 'skin', 'dev'];
   var cur = {}; KEYS.forEach(function (k) { if (q.has(k)) cur[k] = q.get(k); });
   var sel = {}; KEYS.forEach(function (k) { sel[k] = cur[k] || ''; });
   // 1つえらぶ(ラジオ) / チェック
@@ -187,9 +188,10 @@
   function checks(box, list) { var el = $(box); el.innerHTML = ''; list.forEach(function (it) { var l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!sel[it[0]]; c.onchange = function () { sel[it[0]] = c.checked ? it[2] : ''; now(); }; l.append(c, ' ' + it[1]); el.append(l); }); }
   function now() { var a = []; KEYS.forEach(function (k) { if (sel[k]) a.push(k + '=' + sel[k]); }); $('#o-now').textContent = 'いまの えらび：' + (a.length ? a.join('  ') : '（ぜんぶ ふつう）'); }
   function build() {
-    radios('#o-set', 'set', [['', '通常（54面）'], ['uc', 'ユースケース60案（U01〜U60）'], ['pz', 'パズル検証13面（P01〜P13）']]);
+    radios('#o-set', 'set', [['', '通常（54面）'], ['uc', 'ユースケース60案（U01〜U60）'], ['pz', 'パズル検証13面（P01〜P13）'], ['lf', 'リフト試験8面（LF-1〜LF-8・結合リフト）']]);
     // ステージセットは uc / pz の どちらか
-    var setEl = $('#o-set'); setEl.querySelectorAll('input').forEach(function (r, i) { r.checked = i === 0 ? (!sel.uc && !sel.pz) : i === 1 ? !!sel.uc : !!sel.pz; r.onchange = function () { sel.uc = i === 1 ? '1' : ''; sel.pz = i === 2 ? '1' : ''; now(); }; });
+    var setEl = $('#o-set'); setEl.querySelectorAll('input').forEach(function (r, i) { r.checked = i === 0 ? (!sel.uc && !sel.pz && !sel.lf) : i === 1 ? !!sel.uc : i === 2 ? !!sel.pz : !!sel.lf; r.onchange = function () { sel.uc = i === 1 ? '1' : ''; sel.pz = i === 2 ? '1' : ''; sel.lf = i === 3 ? '1' : ''; now(); }; });
+    radios('#o-liftmode', 'liftmode', [['', 'ステージごとの きめ（ふつうは とまる）'], ['A', 'いつも とまる（おさない）'], ['B', 'いつも おして はこぶ']]);
     radios('#o-ring', 'ring', [['', 'ふつう（下の ボタン）'], ['1', 'リングコマンド（長押し）'], ['menu', '右クリックメニューふう（長押し）']]);
     radios('#o-gfx', 'gfx', [['', 'Excel風（ふつう）'], ['enar32', '新しい見た目（32px）']].concat(sel.dev ? [['snes', 'SNES風（開発）'], ['classic', 'クラシック（開発）']] : []));
     $('#o-gfx').querySelectorAll('input').forEach(function (r) { var f = r.onchange; r.onchange = function () { f(); if (sel.gfx !== 'enar32') sel.hero = ''; build(); }; });
