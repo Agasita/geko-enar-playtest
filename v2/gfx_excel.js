@@ -25,6 +25,7 @@
   const STY = [
     { fill: '#FFCC99', bd: '#7F7F7F', ic: '#3F3F76' }, { fill: '#FFC7CE', bd: '#D9959D', ic: '#9C0006' }, { fill: '#BDD7EE', bd: '#7FA8D0', ic: '#1F4E79' },
     { fill: '#C6EFCE', bd: '#7DBB8C', ic: '#00873C' }, { fill: '#FFEB9C', bd: '#BF9000', ic: '#7F5200' }, { fill: '#FFFFFF', bd: '#8FB4DC', ic: '#8FB4DC' },
+    { fill: '#D4C2F0', bd: '#8A6BC0', ic: '#4B2A82' }, // リフトブロック(むらさき)
   ];
   // ブロックは「りったいてき」に: ふちどり + うえ・ひだりの ひかり + した・みぎの かげ + ざいしつの もよう。マークは つけない(はがね以外)
   const MAGMA = ['KKKOOKKKKKKK', 'KKKOYOKKKKOO', 'KKOOYOKKKOYO', 'KOYOOKKKOYOK', 'KOYOKKKOOYOK', 'OOYOOOOOYOOK', 'KOOYYYYYOOKK', 'KKKOOOOYOKKK', 'KKKKKKOYOKKk', 'KkKKKOOYOOKK', 'KKKKOOYOOKKK', 'KKKKOYOKKKKK'];
@@ -56,6 +57,10 @@
     } else if (c === 4) { // きいろ＝もろい: ひびと、こぼれおちる かけら
       P([[8, 3], [7, 4], [7, 5], [8, 6], [9, 7], [8, 8], [7, 9]], ic); P([[9, 8], [10, 9]], ic); R(4, 11, 2, 2, ic); R(9, 11, 2, 2, ic); P([[12, 6], [4, 7]], ic);
     } else if (c === 5) { for (let i = 2; i < 14; i++) { s.set(i, 2, '#EAF3FB'); s.set(2, i, '#EAF3FB'); s.set(i, 13, '#EAF3FB'); s.set(13, i, '#EAF3FB'); } for (let i = 0; i < 16; i++) { s.set(i, 0, '#8FB4DC'); s.set(i, 15, '#8FB4DC'); s.set(0, i, '#8FB4DC'); s.set(15, i, '#8FB4DC'); } P([[4, 4], [5, 4], [4, 5], [10, 10], [11, 10], [10, 11]], '#FFFFFF'); }
+    else if (c === 6) { // むらさき＝リフトの ぶひん: 上下の やじるし(⇅)と、ボルト。つなげると リフトになる
+      for (let r = 0; r < 4; r++) { R(7 - r, 3 + r, 2 + r * 2, 1, ic); R(7 - r, 12 - r, 2 + r * 2, 1, ic); } R(7, 7, 2, 2, ic);
+      P([[3, 3], [12, 3], [3, 12], [12, 12]], mix(f, [0, 0, 0], .35));
+    }
     return s.done();
   }
   function makeCrack() { // ひびわれ: ブロックを たてに さく、ふとい ひびと、えだわかれ。わきに ひかりの ふち
