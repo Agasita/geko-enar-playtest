@@ -333,7 +333,7 @@
   const ONLIFT = { walker: 1, div0: 1, bucket: 1, turret: 1 }; // リフトに のって、いっしょに はこばれる てき(重さのある ある行の てき)
   // ---- リフトは、ぶつかった ブロックを どうするか: もろい=おしつぶす / 編集で うごかせる=おして はこぶ / それ以外(まもった・はがね・かべ・扉)=とまる ----
   // はこんでいる ブロックは、マスから はずして「リフトの なかま(L.cargo)」にして、リフトの さきに くっつけて うごかす。おろす とき(むきが かわる・とまる・編集)に、ちかい マスへ もどす
-  const MAX_CARGO = 6;
+  const MAX_CARGO = 30; // 一度に はこべる 数(リフトの はば×だん数 が ふつうに はいる おおきさ)。これを こえると「おもすぎて」とまる
   // b: いまの はこ{x,y,w,h}。(x,y): すすむ さき。戻り値 {hard, soft:[[tx,ty]], push:[[tx,ty]]}。いま すでに かさなっている マス・claimed(もう きまった マス)は むし
   function liftScan(b, x, y, claimed) {
     const E = .01, a = [Math.floor((b.x + E) / T), Math.floor((b.x + b.w - E) / T), Math.floor((b.y + E) / T), Math.floor((b.y + b.h - E) / T)];
