@@ -316,7 +316,7 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
           const stayed = G.front[5][8] === 1 && G.col[5][8] === 0; const mid = { minY: Math.round(minY), blk, ov, stayed, kids };
           if (mode === 'A') { edit({ tool: 'sort', rect: { x0: 8, y0: 5, x1: 9, y1: 5 }, opts: { sort: 'R' } }); let m2 = 1e9; stp(60 * 12, () => { m2 = Math.min(m2, L.y); }); mid.resumeMin = Math.round(m2); mid.noMoreBlk = !L.blk || true; }
           mid.s = s.ok; return mid; };
-        const A = runA('A'), B = runA('B'); g.setLiftMode('A'); V.N13 = { A, B };
+        const A = runA('A'), B = runA('B'); g.setLiftMode(null); V.N13 = { A, B };
         add('N13 停止型(A): ブロックの てまえで とまり(おさない・かさならない)、どけると 運転を再開する。運搬型(B): おして はこぶ', A.s && A.minY === 96 && A.blk && !A.ov && A.stayed && A.kids === 0 && A.resumeMin < 90 && B.s && B.kids >= 1 && !B.stayed, V.N13); }
       // N14: ブロックの 数が ふえない・へらない(つくりなおし LF-4: 結合→解除→よせる→結合、Undoをなんども)。ふたつめの 結合は、もっと 高い ところまで とどく
       { go(3); const p0 = purple(), seq = []; const chk = () => seq.push(purple());
@@ -327,6 +327,39 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
         V.N14 = { p0, seq: seq.join(','), top1: Math.round(top1), ok4, top2: Math.round(top2), bottom2: Math.round(bottom2), allUndone, redoneN: cmbs().length };
         const o = V.N14; add('N14 つくりなおし(結合→解除→よせる→結合): ブロックの 数が かわらず、Undo/やりなおしでも ふえない・へらない。ふたつめは もっと 高くまで とどく',
           o.p0 === 4 && seq.every(n => n === 4) && o.top1 === 96 && o.ok4 && o.top2 === 48 && o.bottom2 === 96 && o.allUndone && o.redoneN === 1, V.N14); }
+      // ---- 拡張PoC(EX-1〜8 = 7〜14番): 大型・あつさ・コア・性質の引きつぎ・判定セル ----
+      const goId = (id) => { const i = g.LEVELS.findIndex(l => l.id === id); go(i); G.p.x = 0; return i; };
+      const grid = () => JSON.stringify([G.front, G.col]);
+      // N15: 大型リフト(3×6=幅3)が、ならんだ3つの ブロックを いっぺんに はこぶ(モードB)
+      { goId('EX-1'); const p0 = purple(); const a = edit({ tool: 'merge', rect: { x0: 4, y0: 4, x1: 6, y1: 9 } })[0], L = cmbs()[0]; const dim = [L.w, L.h], b = edit({ tool: 'sort', rect: { x0: 4, y0: 5, x1: 9, y1: 5 }, opts: { sort: 'L' } })[0];
+        let kidsMax = 0, opened = false; stp(60 * 14, () => { kidsMax = Math.max(kidsMax, G.lifts.filter(k => k.cargo).length); if (G.doors[0].open) opened = true; });
+        V.N15 = { a: a.ok, b: b.ok, dim, p0, p1: purple(), kidsMax, opened, row3: G.front[3].slice(4, 7).join('') };
+        const o = V.N15; add('N15 大型リフト(幅3): ならんだ3つの ブロックを いっぺんに はこび、3つの 判定セルで 扉が あく', o.a && o.b && o.dim[0] === 48 && o.dim[1] === 16 && o.p0 === 18 && o.p1 === 18 && o.kidsMax === 3 && o.opened && o.row3 === '111', V.N15); }
+      // N16: あつさ k: 開始の たかさが かわり、てっぺんは かわらない。はんいを こえる あつさは 失敗
+      { const res = {}; for (const k of [1, 2, 3]) { goId('EX-2'); const g0 = grid(), a = edit({ tool: 'merge', rect: { x0: 6, y0: 4, x1: 7, y1: 9 }, opts: { liftK: k } })[0], L = cmbs()[0]; const s = [L.w, L.h, Math.round(L.y)]; let mn = 1e9; stp(60 * 14, () => { mn = Math.min(mn, L.y); }); const un = edit({ tool: 'unmerge', rect: { x0: 6, y0: 4, x1: 7, y1: 9 } })[0]; res[k] = { a: a.ok, s, top: Math.round(mn), same: un.ok && grid() === g0 }; }
+        goId('EX-2'); const e0 = G.energy, f = edit({ tool: 'merge', rect: { x0: 6, y0: 4, x1: 7, y1: 9 }, opts: { liftK: 6 } })[0]; res.fail = !f.ok;
+        V.N16 = res; add('N16 あつさ k=1〜3: 足場の 大きさと 開始の 高さが かわり、てっぺんは おなじ。ほどくと もとの 盤面。はんいを こえる あつさは 失敗', [1, 2, 3].every(k => res[k].a && res[k].s[0] === 32 && res[k].s[1] === 16 * k && res[k].s[2] === (10 - k) * 16 && res[k].top === 64 && res[k].same) && res.fail, V.N16); }
+      // N17: 既存ブロックの リフト化(コア＋おなじ ブロック): 色の せいしつを 引きつぎ、コアの いちで でばが きまる。失敗は コスト0。解除で もとの 盤面
+      { const R = {}; goId('EX-3'); let g0 = grid(); R.ice = [edit({ tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 9 } })[0].ok, cmbs()[0].col, cmbs()[0].cmb.start]; G.p.x = 0; stp(5); R.iceBack = edit({ tool: 'unmerge', rect: { x0: 8, y0: 5, x1: 8, y1: 9 } })[0].ok && grid() === g0;
+        goId('EX-3'); R.noCore = !edit({ tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 8 } })[0].ok; R.noBlk = !edit({ tool: 'merge', rect: { x0: 8, y0: 9, x1: 9, y1: 9 } })[0].ok;
+        goId('EX-4'); R.fr = edit({ tool: 'merge', rect: { x0: 8, y0: 7, x1: 8, y1: 9 } })[0].ok; { const L = cmbs()[0]; R.frCol = L.col; G.p.x = 8 * T + 3; G.p.y = L.y - 14; let gone = false; stp(90, () => { if (L.gone > 0) gone = true; }); R.frGone = gone; }
+        goId('EX-6'); R.top = [edit({ tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 9 } })[0].ok, cmbs()[0].cmb.start, Math.round(cmbs()[0].y)];
+        goId('EX-6'); R.flip = [...edit({ tool: 'transform', rect: { x0: 8, y0: 5, x1: 8, y1: 9 }, opts: { tf: 'flipV' } }, { tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 9 } }).map(x => x.ok), cmbs()[0].cmb.start, Math.round(cmbs()[0].y)];
+        goId('EX-7'); R.free = [edit({ tool: 'merge', rect: { x0: 5, y0: 3, x1: 5, y1: 9 } })[0].ok]; { let mn = 1e9; stp(60 * 12, () => { mn = Math.min(mn, cmbs()[0].y); }); R.free.push(Math.round(mn)); }
+        V.N17 = R; add('N17 コア＋おなじ ブロック: 氷・もろいの せいしつを 引きつぎ、コアの いち(上/下)で でばが かわる。コアなし・ほかの ブロック まじりは 失敗。コア不要(free)も ある',
+          R.ice[0] && R.ice[1] === 2 && R.ice[2] === 'lo' && R.iceBack && R.noCore && R.noBlk && R.fr && R.frCol === 4 && R.frGone && R.top[0] && R.top[1] === 'hi' && R.top[2] === 80 && R.flip[0] && R.flip[1] && R.flip[2] === 'lo' && R.flip[3] === 144 && R.free[0] && R.free[1] === 48, V.N17); }
+      // N18: コア1この つくりなおし(結合→解除→よせる→結合)。ブロックと コアの 数・色が かわらず、Undoで はじめの 盤面に もどる
+      { goId('EX-5'); const g0 = grid(), p0 = purple(); const cnt = () => { let n = 0; for (let y = 0; y < G.level.h; y++) for (let x = 5; x < 6; x++) if (G.front[y][x] === 1) n++; return n + cmbs().reduce((a, L) => a + L.cmb.n, 0); };
+        edit({ tool: 'merge', rect: { x0: 5, y0: 6, x1: 5, y1: 9 } }); const c1 = cmbs().length; G.p.x = 0; G.p.y = 9 * T - 14; stp(30);
+        const second = edit({ tool: 'merge', rect: { x0: 5, y0: 3, x1: 5, y1: 6 } })[0]; // コアが 2つめの リフトを つくれない(はんいに コアが ない)
+        edit({ tool: 'unmerge', rect: { x0: 5, y0: 6, x1: 5, y1: 9 } }, { tool: 'sort', rect: { x0: 5, y0: 3, x1: 5, y1: 9 }, opts: { sort: 'U' } }, { tool: 'merge', rect: { x0: 5, y0: 3, x1: 5, y1: 6 } });
+        const L2 = cmbs()[0]; let mn = 1e9; stp(60 * 12, () => { mn = Math.min(mn, L2.y); }); const n2 = cnt(), pp = purple();
+        g.setEdit(true); for (let i = 0; i < 5; i++) g.undoEdit(); const un = grid() === g0 && cmbs().length === 0; g.setEdit(false);
+        V.N18 = { c1, second: second.ok, top: Math.round(mn), start: L2.cmb.start, n2, pp, p0, un };
+        const o = V.N18; add('N18 コア1こ: つくりなおし(結合→解除→よせる→結合)で、ふたつめは 高くまで とどく。ブロックと コアの 数は かわらず、Undoで はじめの 盤面', o.c1 === 1 && !o.second && o.top === 48 && o.start === 'lo' && o.n2 === 4 && o.pp === 4 && o.un, V.N18); }
+      // N19: 判定セルが リフトの あしばを「ブロックが ある」と かぞえる(ステージごとに オフにできる)
+      { const run = (on) => { goId('EX-8'); g.setLiftJudge(on); edit({ tool: 'merge', rect: { x0: 3, y0: 9, x1: 8, y1: 9 } }); let frames = 0; stp(60 * 14, () => { if (G.doors[0].open) frames++; }); g.setLiftJudge(null); return frames; };
+        const on = run(true), off = run(false); V.N19 = { on, off }; add('N19 判定セル(存在)が 氷リフトの あしばを かぞえ、右はしに いる あいだだけ 扉が あく。かぞえない設定では あかない', on > 60 && on < 400 && off === 0, V.N19); }
     }
 
     // --- N5: はなれた 場所の 編集は、カメラが そこへ いって 見せる(見せたあと、エナーの 画面へ もどる) ---
