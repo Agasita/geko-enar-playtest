@@ -201,6 +201,8 @@
   (function loadCustomLevels() {
     if (DEMO) { const keep = DEMO.levels, picked = keep.map(id => LEVELS.find(l => l.id === id)).filter(Boolean); LEVELS.splice(0, LEVELS.length, ...picked); return; }
     let arr = []; try { arr = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); } catch (e) { arr = []; }
+    // エディタの「試しに遊ぶ」(?from=editor)では、保存していない下書きを、同じ番号のステージとして遊ぶ
+    if (/[?&]from=editor/.test(location.search)) { try { const r = JSON.parse(localStorage.getItem('geko-editor-draft') || 'null'); if (r && r.data) arr = arr.filter(l => l.id !== r.data.id).concat([r.data]); } catch (e) { /* ignore */ } }
     arr.forEach(l => { try { LEVELS.push(normalizeCustom(l)); } catch (e) { /* こわれたデータはむし */ } });
   })();
 
@@ -742,7 +744,7 @@
   }
   // ステージを つくる ページからの テストプレイ(?from=editor): クリアしても きろくを のこさず、すぐ つくる がめんに もどる
   const EDITOR_TEST = /[?&]from=editor/.test(location.search);
-  const backToEditor = () => { location.href = 'editor.html?edit=' + encodeURIComponent(G.level.id); };
+  const backToEditor = () => { location.href = 'editor.html?draft=1'; };
   // ランク: Σぜんぶ・ノーミス・ムダなし(つかったコスト ≦ もくひょうコスト)の たっせい数。ムダなしが ないステージ(どうぐなし等)は 2つで はかる
   const parApplies = (lv) => lv.par > 0 && lv.tools.length > 0 && !lv.regen;
   const rankOf = (goals, lv) => { const poss = parApplies(lv) ? 3 : 2, got = (goals[1] ? 1 : 0) + (goals[2] ? 1 : 0) + (parApplies(lv) && goals[3] ? 1 : 0); return ['S', 'A', 'B', 'C'][poss - got]; };
@@ -751,7 +753,7 @@
     G.cleared = true; G.clearT = 0; G.confT = 0; if (FXON) FX.emit('stage.clear', { x: G.flag.x + G.flag.w / 2, y: G.flag.y + 6, color: '#F5C842' }); spawnConfetti(G.flag.x + G.flag.w / 2, G.flag.y + 4, 36);
     spawnRing(G.flag.x + G.flag.w / 2, G.flag.y + 6, 16, 80, '#F5C842'); G.hitstop = Math.max(G.hitstop, .08); G.flash = Math.max(G.flash, .18); // ゴールの ぱっと はなやぐ 演出
     setTimeout(() => { if (G.cleared && G.flag) { spawnConfetti(G.flag.x + G.flag.w / 2 - 20, G.flag.y + 8, 18); spawnConfetti(G.flag.x + G.flag.w / 2 + 20, G.flag.y + 8, 18); } }, 350);
-    if (EDITOR_TEST) { SFX.win(); UI.toast('クリア！ ステージ作成に戻ります', 1500); setTimeout(() => { if (G.cleared) backToEditor(); }, 1300); return; }
+    if (EDITOR_TEST) { try { const r = JSON.parse(localStorage.getItem('geko-editor-draft') || 'null'); if (r && r.data && r.data.id === G.level.id) localStorage.setItem('geko-editor-cleared', r.sig); } catch (e) { /* ignore */ } SFX.win(); UI.toast('クリア！ ステージ作成に戻ります', 1500); setTimeout(() => { if (G.cleared) backToEditor(); }, 1300); return; }
     // もくひょう(バッジ)。それぞれ別に記録する: ①クリア ②Σ(ほうせき)を全部 ③ノーミス(ダメージをうけない) ④ムダなし(コストが もくひょう いか)
     const lv = G.level; const hadAll = lv.gems.length > 0 && gemsOf(lv, save.levels[lv.id]) >= lv.gems.length; // はじめて ぜんぶ あつめたか
     const goals = [true, G.gems >= lv.gems.length, G.deaths === 0 && G.hits === 0, parApplies(lv) && G.spent <= lv.par];

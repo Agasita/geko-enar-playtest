@@ -643,25 +643,39 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
       if (melt) out.push('赤と青のブロックが隣り合っています（ゲームでは溶けて茶色になります）'); }
     if (d.regen && !d.sparks.length) out.push('回復がありますが、エナジーの玉がありません'); return out.join(' / ');
   }
+  // クリアしないと保存できない: 「試しに遊ぶ」でクリアしたときの内容(clearedSig)と同じ内容のときだけ保存できる。保存していない変更(savedSigとのちがい)があるまま離れるときは、注意を出す
+  const DRAFT_KEY = 'geko-editor-draft', CLEARED_KEY = 'geko-editor-cleared';
+  let clearedSig = null, savedSig = null, leaving = false;
+  const sigNow = () => JSON.stringify(toData());
+  const isDirty = () => savedSig !== sigNow();
   function save() {
-    const d = toData(), warn = check(d), all = readAll(), i = all.findIndex(l => l.id === d.id); if (i >= 0) all[i] = d; else all.push(d);
+    const d = toData(), sig = JSON.stringify(d);
+    if (sig !== clearedSig) { msg('このステージは、まだクリアできていません。「▶ 試しに遊ぶ」でクリアすると、保存できます（なおしたときも、もういちどクリアが必要です）'); return null; }
+    const warn = check(d), all = readAll(), i = all.findIndex(l => l.id === d.id); if (i >= 0) all[i] = d; else all.push(d);
     try { writeAll(all); } catch (e) { msg('保存できませんでした（ブラウザの保存場所がいっぱい？）'); return null; }
-    editingId = d.id; refreshSaved(); msg('保存しました（' + d.id + '）' + (warn ? '  ※' + warn : '')); return d;
+    editingId = d.id; savedSig = clearedSig = sigNow(); refreshSaved(); msg('保存しました（' + d.id + '）' + (warn ? '  ※' + warn : '')); return d;
   }
+  $('#back').addEventListener('click', (e) => { if (!askLeave('ゲームに戻ります。')) e.preventDefault(); else leaving = true; });
+  window.addEventListener('beforeunload', (e) => { if (leaving || !isDirty()) return; e.preventDefault(); e.returnValue = ''; });
+  const askLeave = (what) => !isDirty() || confirm('保存していないステージがあります。' + what + '\n\n保存していないものは、消えてしまいます。よろしいですか？');
   function loadData(d) {
     L = fromLevel(d); H = L.h; editingId = d.id || null; sel = -1; undoStack = [];
     const th = Math.max(0, THEMES.findIndex(t => t[1] === d.bg)); applyMeta({ name: d.name, energy: d.energy, regen: d.regen, par: d.par, theme: d.theme !== undefined ? d.theme : th, look: d.look, hints: d.hints && d.hints.length ? d.hints : (d.hint ? [{ x: 0, text: d.hint }] : []), tools: d.tools }); fit(); showLift();
   }
   function refreshSaved() { const s = $('#s-saved'); s.innerHTML = ''; readAll().forEach(l => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.id + ' ' + l.name; s.appendChild(o); }); if (editingId) s.value = editingId; }
   $('#b-save').onclick = save;
-  $('#b-test').onclick = () => { const d = save(); if (d) location.href = 'index.html?from=editor&test=' + encodeURIComponent(d.id); };
+  // 試しに遊ぶ: 保存はしない。いまの内容を「下書き」として渡して、ゲーム側で遊ぶ。クリアしたら、その印をつけてもどってくる
+  $('#b-test').onclick = () => {
+    const d = toData(); try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ sig: JSON.stringify(d), data: d })); localStorage.removeItem(CLEARED_KEY); } catch (e) { msg('試しに遊べませんでした（ブラウザの保存場所がいっぱい？）'); return; }
+    leaving = true; location.href = 'index.html?from=editor&test=' + encodeURIComponent(d.id);
+  };
   $('#b-undo').onclick = undo;
-  $('#b-new').onclick = () => { if (!confirm('新しいステージを作ります（保存していないものは消えます）')) return; editingId = null; loadData(Object.assign(blank(60, 12), { name: 'マイステージ', tools: [], energy: 20 })); msg('新しいステージです'); };
+  $('#b-new').onclick = () => { if (!askLeave('新しいステージを作ります。')) return; editingId = null; loadData(Object.assign(blank(60, 12), { name: 'マイステージ', tools: [], energy: 20 })); savedSig = sigNow(); clearedSig = null; msg('新しいステージです'); };
   $('#b-w').onclick = () => { pushUndo(); resize($('#f-w').value, $('#f-h').value); $('#f-w').value = L.w; $('#f-h').value = L.h; };
   $('#b-floor').onclick = () => { pushUndo(); for (let y = L.h - 2; y < L.h; y++) for (let x = 0; x < L.w; x++) { L.front[y][x] = 'B'; L.color[y][x] = 0; L.lock[y][x] = 0; } draw(); };
-  $('#b-load').onclick = () => { const l = readAll().find(q => q.id === $('#s-saved').value); if (l) { loadData(l); msg('読みこみました'); } };
+  $('#b-load').onclick = () => { const l = readAll().find(q => q.id === $('#s-saved').value); if (l) { if (!askLeave('保存したステージを読みこみます。')) return; loadData(l); savedSig = clearedSig = sigNow(); msg('読みこみました'); } };
   $('#b-del').onclick = () => { const id = $('#s-saved').value; if (!id || !confirm(id + ' を消しますか？')) return; writeAll(readAll().filter(l => l.id !== id)); if (editingId === id) editingId = null; refreshSaved(); msg('消しました'); };
-  $('#b-base').onclick = () => { const lv = window.LEVELS[+$('#s-base').value]; if (!lv || !confirm(lv.id + ' をひな形にします（今のものは消えます）')) return; editingId = null; loadData(Object.assign({}, lv, { id: null, name: lv.name + 'のコピー', hint: '' })); msg('ひな形を読みこみました（保存すると、新しいステージになります）'); };
+  $('#b-base').onclick = () => { const lv = window.LEVELS[+$('#s-base').value]; if (!lv || !askLeave(lv.id + ' をひな形にします。')) return; editingId = null; loadData(Object.assign({}, lv, { id: null, name: lv.name + 'のコピー', hint: '' })); savedSig = null; clearedSig = null; msg('ひな形を読みこみました（保存すると、新しいステージになります）'); };
   // 書き出し: JSONファイルを ダウンロード。スマホで 自動ダウンロードが ブロックされても、リンク(タップ)と 共有ボタンから 保存できる
   let lastBlobUrl = null;
   function downloadText(name, text) {
@@ -681,7 +695,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     downloadText(base + '.json', text); msg('書き出しました。ダウンロードされない場合は、下の「保存（タップ）」リンクを押してください');
   };
   function importText(text) {
-    try { const d = JSON.parse(text); if (!d || !Array.isArray(d.front) || d.front.length < 12 || d.front.length > 60) throw 0; d.id = null; loadData(d); editingId = null; msg('読みこみました（保存すると、新しいステージになります）'); }
+    try { const d = JSON.parse(text); if (!d || !Array.isArray(d.front) || d.front.length < 12 || d.front.length > 60) throw 0; if (!askLeave('読みこみます。')) return; d.id = null; loadData(d); editingId = null; savedSig = null; clearedSig = null; msg('読みこみました（クリアしてから保存すると、新しいステージになります）'); }
     catch (e) { msg('読みこめませんでした。データがこわれているかもしれません'); }
   }
   $('#b-imp').onclick = () => importText($('#t-json').value);
@@ -689,8 +703,11 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   $('#f-file').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('#t-json').value = String(r.result); importText(String(r.result)); }; r.readAsText(f); e.target.value = ''; };
   (window.LEVELS || []).forEach((l, i) => { if (l.custom) return; const o = document.createElement('option'); o.value = i; o.textContent = l.id + ' ' + l.name; $('#s-base').appendChild(o); });
   $('#b-mode').onclick = () => setMode(mode === 'draw' ? 'scroll' : 'draw');
-  loadData(Object.assign(blank(60, 12), { name: 'マイステージ', tools: ['sort'], energy: 20 })); editingId = null; refreshSaved(); setMode(mode);
-  { const q = /[?&]edit=([^&]+)/.exec(location.search); if (q) { const l = readAll().find(x => x.id === decodeURIComponent(q[1])); if (l) { loadData(l); } } } // テストプレイから もどったら、そのステージを ひらく
+  loadData(Object.assign(blank(60, 12), { name: 'マイステージ', tools: ['sort'], energy: 20 })); editingId = null; refreshSaved(); setMode(mode); savedSig = sigNow();
+  if (/[?&]draft=1/.test(location.search)) { // テストプレイから もどったら、その下書きを ひらく(クリアしていれば、保存できる)
+    try { const r = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'), cl = localStorage.getItem(CLEARED_KEY); localStorage.removeItem(CLEARED_KEY);
+      if (r && r.data) { loadData(r.data); savedSig = null; if (cl && cl === r.sig) { clearedSig = sigNow(); msg('クリアしました！ 「保存」を押すと、ステージが登録されます'); } else { clearedSig = null; msg('クリアしていません。クリアすると、保存できます'); } } } catch (e) { /* ignore */ }
+  }
   window.__editor = { get L() { return L; }, get sel() { return sel; }, get down() { return down; }, get mode() { return mode; }, apply, toData, save, loadData, draw, newLift, check };
 })();
 </script>
