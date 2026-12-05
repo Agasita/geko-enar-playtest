@@ -67,7 +67,7 @@
   }
   function newEdit(lv) {
     const first = lv && lv.tools.length ? TOOL_BY[lv.tools[0]] : TOOLS[0];
-    return { on: false, tab: first.tab, tool: first.id, opts: { liftStart: 'lo', liftAxis: 'auto', color: 1, tf: 'flipH', sort: 'D', from: 1, to: 2, axis: 'row', fcolor: 2 },
+    return { on: false, tab: first.tab, tool: first.id, opts: { liftK: 1, liftStart: 'lo', liftAxis: 'auto', color: 1, tf: 'flipH', sort: 'D', from: 1, to: 2, axis: 'row', fcolor: 2 },
       step: 0, src: null, srcCell: null, sel: null, hover: null, kb: null, undo: [], redo: [], pan: false, cursor: [0, 0], msg: '' };
   }
   const $ = (s) => document.querySelector(s);
@@ -951,8 +951,9 @@
     if (r.x0 < 0 || r.y0 < 0 || r.x1 >= G.level.w || r.y1 >= G.level.h) return fail('範囲からはみ出します', { rects: [r] });
     const ax = (o && o.liftAxis) || 'auto', vert = ax === 'v' ? true : ax === 'h' ? false : (a === b ? true : b > a), len = vert ? b : a; // むき: じどう=ながい ほう(正方形は たて) / たて / よこ
     if (len > 16 || n > 48) return fail('おおきすぎます（ながさ16・48マスまで）', { rects: [r] });
-    const k = 1; // あつさは 1こ ごてい
     if (len < 2) return fail('うごく むきの ながさが 2マス いじょう ひつようです（むきを かえてみてください）', { rects: [r] });
+    const k = (o && o.liftK) | 0 || 1; // あしばの ながさ(うごく むきの おおきさ)。ふつうは 1
+    if (k < 1 || k > len - 1) return fail('あしばの ながさは 1〜' + (len - 1) + ' です（いま ' + k + '）', { rects: [r] });
     const cells = []; let core = null, base = null;
     for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
       const t = G.front[y][x];
@@ -2463,6 +2464,7 @@
       else if (id === 'splitv' || id === 'splith') { const S = G.split, v = id === 'splitv', same = !!S && S.dir === (v ? 'v' : 'h'), nm = v ? ['上', '下'] : ['左', '右'];
         chips('', [{ v: 1, label: same ? nm[S.fix === 'a' ? 0 : 1] + 'を固定中（押すと ' + nm[S.fix === 'a' ? 1 : 0] + 'に）' : (v ? '上下に分けて、上を固定' : '左右に分けて、左を固定') }], null, () => { runPlan(planFor(id, {})); UI.refreshTools(); }); }
       else if (id === 'merge') { const rl = liftRule(), RN = { purple: '紫のリフトブロックだけ', core: 'コア（紫）1つ＋おなじブロック', free: 'おなじブロックなら なんでも' };
+        chips('あしばの ながさ（うごく むき）', [1, 2, 3, 4, 5, 6].map(v => ({ v, label: String(v) })), o.liftK, v => { o.liftK = v; UI.refreshTools(); });
         chips('むき', [{ v: 'auto', label: 'じどう' }, { v: 'v', label: 'たて' }, { v: 'h', label: 'よこ' }], o.liftAxis, v => { o.liftAxis = v; UI.refreshTools(); });
         if (rl !== 'core') chips('はじめの いち', [{ v: 'lo', label: 'した・ひだり' }, { v: 'hi', label: 'うえ・みぎ' }], o.liftStart, v => { o.liftStart = v; UI.refreshTools(); });
         chips('', [{ v: 1, label: 'いまのルール：' + RN[rl] }], null, () => {}); }
