@@ -245,6 +245,12 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const n70 = runN7(H0), n71 = runN7(H1); V.N7 = { off: n70, on: n71 }; const okN7 = (o) => o.stop && o.still && o.resume && o.barrier && o.undoT;
       add('N7 リフトは ブロックで とまり、なくなると うごく。リフトの いる マスには おけず、Undoで リフトも もどる', okN7(n70) && okN7(n71), V.N7); }
 
+    // --- N8: リフトは もろい ブロック(黄色)を おしつぶして すすむ。「まもる」で まもった ブロックは つぶせず、とまる ---
+    { const runN8 = (H, lock) => { start(H, 16, 36); const g = H.g, G = g.G, TL = g.TL, L = G.lifts[0]; const run = (n) => { let mx = -1; for (let i = 0; i < n; i++) { G.hitstop = 0; G.p.dead = 0; H.step(DT); mx = Math.max(mx, L.x); } return mx; };
+        G.front[10][29] = TL.STONE; G.col[10][29] = 4; G.lock[10][29] = lock; const mx = run(60 * 20); return { mx: Math.round(mx), gone: G.front[10][29] === 0 }; };
+      const a0 = runN8(H0, 0), a1 = runN8(H1, 0), b0 = runN8(H0, 1), b1 = runN8(H1, 1); V.N8 = { crush: [a0, a1], protectd: [b0, b1] };
+      add('N8 リフトは もろい ブロックを おしつぶして すすむ。「まもる」で まもった ブロックは つぶせず とまる', [a0, a1].every(o => o.gone && o.mx >= 460) && [b0, b1].every(o => !o.gone && o.mx < 420), V.N8); }
+
     // --- N5: はなれた 場所の 編集は、カメラが そこへ いって 見せる(見せたあと、エナーの 画面へ もどる) ---
     { const runN5 = (H) => { start(H, 1, 35); for (let i = 0; i < 120; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true); const x0 = G.cam.x;
         const a = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } }); H.g.setEdit(false); const F = G.editFx, hasCam = !!(F && F.cam); let maxX = G.cam.x, err = '';
