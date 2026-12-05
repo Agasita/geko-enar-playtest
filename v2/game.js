@@ -1794,7 +1794,7 @@
       ctx.fillStyle = P[2]; ctx.fillRect(x + 1, y + 1, w - 2, 2);
       ctx.fillStyle = P[3]; ctx.fillRect(x + 1, y + h - 4, w - 2, 3);
       if (L.col === 5) glassShine(x, y, w, h); else if (L.mark) glassShine(x, y, w, h, true);
-      if (L.col === 5) { ctx.fillStyle = '#DDEBF7'; for (let i = 0; i < 4; i++) ctx.fillRect(x + 3 + i * 8, y + 3, 4, 1); }
+      if (L.col === 5) { ctx.fillStyle = '#DDEBF7'; for (let i = 0; 3 + i * 8 + 4 <= w - 2; i++) ctx.fillRect(x + 3 + i * 8, y + 3, 4, 1); } // 足場の はばを こえて はみ出さない(よこむき・細いリフトで 白い点線が 出ていた)
       const mx = x + (w >> 1), my = y + 6;
       ctx.fillStyle = P[4];
       if (L.vert) { ctx.fillRect(mx, my - 3, 1, 7); ctx.fillRect(mx - 1, my - 2, 3, 1); ctx.fillRect(mx - 2, my - 1, 5, 1); ctx.fillRect(mx - 1, my + 3, 3, 1); ctx.fillRect(mx - 2, my + 2, 5, 1); }
