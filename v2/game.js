@@ -336,7 +336,9 @@
     for (const L of G.lifts) {
       const run = L.ctl < 0 || (G.idOn && G.idOn[L.ctl]); // はんていセルで うごかす リフトは、ONの あいだだけ うごく
       let tn = run ? L.t + dt : L.t, n = liftAt(L, tn);
-      if (run && !L.gone && liftHitsBlock(L, n.x, n.y)) { // ブロックに ぶつかる: その場で とまる(ブロックが なくなったら、また うごきだす)
+      const hit = run && !L.gone ? liftHitsBlock(L, n.x, n.y) : null;
+      if (hit && !hit.hard) { for (const [cx, cy] of hit.cells) breakCrack(cx, cy); L.blk = false; } // もろい ブロック(ひびわれ・黄色)は、おしつぶして すすむ
+      else if (hit) { // ブロックに ぶつかる: その場で とまる(ブロックが なくなったら、また うごきだす)
         if (!L.blk) { L.blk = true; const hx = n.x > L.x ? L.x + L.w : n.x < L.x ? L.x : L.x + L.w / 2, hy = n.y > L.y ? L.y + L.h : n.y < L.y ? L.y : L.y + L.h / 2; spawnParts(hx, hy, 5, '#FFFFFF', 40); }
         tn = L.t; n = { x: L.x, y: L.y };
       } else if (run) L.blk = false;
@@ -358,11 +360,17 @@
     }
   }
   // リフトが(x,y)へ すすむと、いまは かさなっていない マスの かべ・ブロックに あたるか。いま すでに かさなっている マスは むし(フィルターで かくれていた ブロックが もどった ときに うまって うごけなくならない ように)
+  // 戻り値: null(なにも ない) / {hard:true}(かたい=とまる) / {hard:false, cells:[...]}(もろいブロックだけ=おしつぶして すすむ)
   function liftHitsBlock(L, x, y) {
     const E = .01, a = [Math.floor((L.x + E) / T), Math.floor((L.x + L.w - E) / T), Math.floor((L.y + E) / T), Math.floor((L.y + L.h - E) / T)];
     const x0 = Math.floor((x + E) / T), x1 = Math.floor((x + L.w - E) / T), y0 = Math.floor((y + E) / T), y1 = Math.floor((y + L.h - E) / T);
-    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { if (tx >= a[0] && tx <= a[1] && ty >= a[2] && ty <= a[3]) continue; if (solidCell(tx, ty)) return true; }
-    return false;
+    const soft = [];
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      if (tx >= a[0] && tx <= a[1] && ty >= a[2] && ty <= a[3]) continue;
+      if (!solidCell(tx, ty)) continue;
+      if (inb(tx, ty) && isFragile(tx, ty) && G.lock[ty][tx] !== LOCK_ID.PLAYER) soft.push([tx, ty]); else return { hard: true }; // 「まもる」で まもった ブロックは つぶせない
+    }
+    return soft.length ? { hard: false, cells: soft } : null;
   }
   const liftOverCell = (tx, ty) => G.lifts && G.lifts.some(L => liftOn(L) && overlap(tx * T, ty * T, T, T, L.x, L.y, L.w, L.h)); // リフトの いる マス(リンカちゃんは、リフトが とおりすぎるまで かたまらない)
   function boxHitsSolid(x, y, w, h) {
@@ -2456,7 +2464,7 @@
     items.push([tileSample(() => drawSwitch({ x: 0, y: 0, id: 0, on: false }, 0, 0)), 'スイッチ', '磁石が重なるとONになり、そのまま維持。同じ色の扉が開く']);
     items.push([tileSample(() => { const save = G.doors; G.doors = [{ x: 0, y: 0, h: 1, id: 0, open: false, anim: 0 }]; try { drawDoors(0, 0); } finally { G.doors = save; } }), '扉', '対応するスイッチや判定セルで開く。閉じている間は通れず、ブロックも置けない']);
     items.push(['h', '仕掛け・カギ']);
-    items.push([tileSample(() => { const save = G.lifts; G.lifts = [{ x: 0, y: 0, w: 16, h: 16, vert: true }]; try { drawLifts(0, 0); } finally { G.lifts = save; } }), 'リフト', '決まった道を往復する足場。乗ると運ばれる。リフトは編集で動かせないけれど、ブロックにぶつかると止まり、ブロックがなくなるとまた動く。リフトのいるマスにはブロックを置けない。色の性質やフィルターが効き、ガラス製は「いろコピー」が使える']);
+    items.push([tileSample(() => { const save = G.lifts; G.lifts = [{ x: 0, y: 0, w: 16, h: 16, vert: true }]; try { drawLifts(0, 0); } finally { G.lifts = save; } }), 'リフト', '決まった道を往復する足場。乗ると運ばれる。リフトは編集で動かせないけれど、ブロックにぶつかると止まり、ブロックがなくなるとまた動く。もろいブロック（ひびわれ・黄色）はおし潰して進む。リフトのいるマスにはブロックを置けない。色の性質やフィルターが効き、ガラス製は「いろコピー」が使える']);
     items.push([tileSample(() => { drawBlock(TL.STONE, 0, 0, 0, true, true, undefined, 0); if (SOLID) drawLock(0, 0); else { ctx.fillStyle = '#1F2A44'; ctx.fillRect(9, 1, 6, 7); icon(LOCK, 10, 2, '#F5C842'); } }), 'カギ（保護）', '保護されたブロック。編集やフィルターが効かず、寄せるときの仕切りになる。「まもりをはずす」で解除できる']);
     items.push([blk(0, .28), '薄い表示', 'フィルターで残す色以外のブロック（ガラスを含む）は薄くなり、通り抜けられる']);
     // 体験版: ステージに でてこない しかけ(磁石・判定セル・リフト)の せつめいは だす (見せない)
@@ -2525,7 +2533,7 @@
     base: ['きじゅんブロック', 'ワールドの 土台に なる かべ・ゆか。となりと つながる。編集できない。磁石は ひきよせない'],
     spike: ['トゲ', 'さわると ミス'],
     magnet: ['磁石ブロック', 'いちばん ちかい 鋼へ、まっすぐ うごく。とちゅうに ブロックが あると うごかない'],
-    lift: ['リフト', 'きまった みちを おうふくする あし場。のると はこばれる。ブロックに ぶつかると とまって、ブロックが なくなると また うごく。ブロックに はさまれると ミス'],
+    lift: ['リフト', 'きまった みちを おうふくする あし場。のると はこばれる。ブロックに ぶつかると とまって、ブロックが なくなると また うごく。もろい ブロックは つぶして すすむ。ブロックに はさまれると ミス'],
     switch: ['スイッチ', '磁石が かさなると ONに なって、おなじ 色の 扉が あく'],
     door: ['扉', 'おなじ 色の スイッチや 判定セルで あく。とじている あいだは とおれない'],
     judge_exist: ['判定セル（存在）', 'この マスに ブロックが あると ON。おなじ 色の 扉が あく'],
