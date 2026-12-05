@@ -1885,6 +1885,7 @@
     const ng = G.level.gems.length; $('#rb-g-sigma').style.display = ng ? '' : 'none';
     if (RB.gems !== G.gems || RB.ng !== ng) { RB.gems = G.gems; RB.ng = ng; let h = ''; if (ng <= 5) for (let i = 0; i < ng; i++) h += '<i class="sg' + (i < G.gems ? ' on' : '') + '"></i>'; else h = '<i class="sg on"></i><b>' + G.gems + '/' + ng + '</b>'; $('#rb-sigma').innerHTML = h; }
     const t = Math.floor(G.time / 60) + ':' + String(Math.floor(G.time % 60)).padStart(2, '0'); if (RB.time !== t) { RB.time = t; $('#rb-time').textContent = t; }
+    const sid = String(G.level.id).replace(/-/g, 'ー'); if (RB.stage !== sid) { RB.stage = sid; $('#rb-stage').textContent = sid; }
     const hasEdit = !$('#btn-edit').classList.contains('hide'); if (RB.edit !== hasEdit) { RB.edit = hasEdit; $('#rb-edit').style.display = hasEdit ? '' : 'none'; $('#lb-edit').style.display = hasEdit ? '' : 'none'; }
     const mu = $('#btn-mute').textContent; if (RB.mute !== mu) { RB.mute = mu; $('#rb-mute').innerHTML = mu + '<span class="lbl"> 音</span>'; $('#lb-mute').textContent = mu + ' 音'; }
   }
