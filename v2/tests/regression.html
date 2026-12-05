@@ -261,6 +261,19 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const n90 = runN9(H0), n91 = runN9(H1); V.N9 = { off: n90, on: n91 }; const okN9 = (o) => o.seen && o.mid >= 1 && o.eK === 0 && o.eC === 1 && o.end >= 30 && o.endCells === 1 && o.endKids === 0 && o.stopMx < 420 && o.stopKept;
       add('N9 リフトは 編集で うごかせる ブロックを おして はこぶ(編集に はいると マスへ もどる)。さきが かたければ とまる', okN9(n90) && okN9(n91), V.N9); }
 
+    // --- N10: ならんだ ブロックは まとめて おして はこび、おろしても きえない(たて・よこ) ---
+    { const runN10 = (H, vert) => { start(H, 16, 36); const g = H.g, G = g.G, TL = g.TL, T = 16, L = G.lifts[0]; G.energy = G.maxE = 999; G.enemies.length = 0;
+        for (let ty = 0; ty < 11; ty++) for (let tx = 6; tx < 30; tx++) { G.front[ty][tx] = 0; G.col[ty][tx] = 0; G.lock[ty][tx] = 0; }
+        if (vert) { L.ax = 8 * T; L.ay = 2 * T; L.bx = 8 * T; L.by = 8 * T; L.w = 3 * T; L.vert = true; G.front[3][8] = TL.STONE; G.col[3][8] = 1; G.front[4][8] = TL.STONE; }
+        else { L.ax = 8 * T; L.ay = 9 * T; L.bx = 20 * T; L.by = 9 * T; L.w = T; L.vert = false; G.front[9][10] = TL.STONE; G.col[9][10] = 1; G.front[9][11] = TL.STONE; }
+        L.period = 8; L.t = 0; L.x = L.ax; L.y = L.ay; G.p.x = 26 * T; G.p.y = 100; let maxK = 0, bad = false;
+        for (let i = 0; i < 60 * 20; i++) { G.hitstop = 0; G.p.dead = 0; H.step(DT); const ks = G.lifts.filter(k => k.cargo); maxK = Math.max(maxK, ks.length); if (ks.some(k => !(k.x >= 0) || !(k.y >= 0))) bad = true; }
+        let n = 0; for (let ty = 0; ty < 11; ty++) for (let tx = 6; tx < 30; tx++) if (G.front[ty][tx]) n++;
+        return { maxK, blocks: n, bad }; };
+      const o = {}; for (const [k, H] of [['off', H0], ['on', H1]]) o[k] = { v: runN10(H, true), h: runN10(H, false) }; V.N10 = o;
+      const okN10 = (r) => r.maxK === 2 && r.blocks === 2 && !r.bad;
+      add('N10 ならんだ ブロックは まとめて はこばれ、おろしても きえない(たて・よこ)', okN10(o.off.v) && okN10(o.off.h) && okN10(o.on.v) && okN10(o.on.h), V.N10); }
+
     // --- N5: はなれた 場所の 編集は、カメラが そこへ いって 見せる(見せたあと、エナーの 画面へ もどる) ---
     { const runN5 = (H) => { start(H, 1, 35); for (let i = 0; i < 120; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true); const x0 = G.cam.x;
         const a = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } }); H.g.setEdit(false); const F = G.editFx, hasCam = !!(F && F.cam); let maxX = G.cam.x, err = '';
