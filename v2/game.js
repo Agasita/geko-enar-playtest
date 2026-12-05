@@ -681,7 +681,7 @@
         k = k1;
         const blocks = seg.filter(c => isB(c[0], c[1])).map(c => ({ f: G.front[c[1]][c[0]], c: G.col[c[1]][c[0]] }));
         if (!blocks.length || blocks.length === seg.length) continue;
-        if (seg.some(c => cellBlocked(c[0], c[1]))) continue;
+        if (seg.some(c => cellBlocked(c[0], c[1]) || inCmbRail(c[0], c[1]))) continue;
         const start = dir > 0 ? seg.length - blocks.length : 0, next = seg.map((c, i) => (i >= start && i < start + blocks.length) ? blocks[i - start] : null);
         if (seg.every((c, i) => (next[i] ? (isB(c[0], c[1]) && G.front[c[1]][c[0]] === next[i].f && G.col[c[1]][c[0]] === next[i].c) : !isB(c[0], c[1])))) continue;
         seg.forEach((c, i) => { if (next[i]) { G.front[c[1]][c[0]] = next[i].f; G.col[c[1]][c[0]] = next[i].c; } else { G.front[c[1]][c[0]] = TL.EMPTY; G.col[c[1]][c[0]] = 0; } });
@@ -760,7 +760,7 @@
       if (e.type === 'fake') updateFake(e, dt, p); // リンカちゃん(くわしくは updateFake)
       if (e.type === 'autofill') {
         e.dir = e.d; e.cd -= dt;
-        if (e.cd <= 0) { const tg = fillTarget(e); e.cd = e.rate; if (tg && e.made < e.max && fillWindowCount(e) < e.cap && !cellBlocked(tg[0], tg[1])) {
+        if (e.cd <= 0) { const tg = fillTarget(e); e.cd = e.rate; if (tg && e.made < e.max && fillWindowCount(e) < e.cap && !cellBlocked(tg[0], tg[1]) && !inCmbRail(tg[0], tg[1])) {
           const below = G.front[tg[1]][Math.floor((e.x + e.w / 2) / T)], sc = isBlockT(below) ? G.col[tg[1]][Math.floor((e.x + e.w / 2) / T)] : 0;
           G.front[tg[1]][tg[0]] = TL.STONE; G.col[tg[1]][tg[0]] = e.c !== undefined ? e.c : (sc === GLASS ? 0 : sc); G.lock[tg[1]][tg[0]] = 0; e.made++; SFX.place(); spawnParts(tg[0] * T + 8, tg[1] * T + 8, 6, e.c !== undefined ? AF_COL[e.c] : '#70AD47', 40); } }
       }
@@ -888,6 +888,8 @@
     for (const e of G.enemies) if (!e.dead && !(e.type === 'fake' && (e.magOn || e.crkOn || e.rlOn))) r.push({ x: e.x, y: e.y, w: e.w, h: e.h }); // 磁石に なった リンカちゃんは、磁石の かたまりの なかま
     return r;
   }
+  // てきが つくる/うごかす ブロックは、結合リフトの レール(通り道)には おけない(わりこまれて リフトが とまりつづけないように)。プレイヤーの へんしゅうは そのまま(わりこませて あそべる)
+  const inCmbRail = (tx, ty) => G.lifts.some(L => L.cmb && !L.cargo && tx >= L.rail.x0 && tx <= L.rail.x1 && ty >= L.rail.y0 && ty <= L.rail.y1);
   function cellBlocked(tx, ty) { // ひと・てき・リフトのみちとかさなるマスには、ブロックをおけない
     if (G.doors && G.doors.some(d => tx === d.x && ty >= d.y && ty < d.y + d.h)) return true;
     for (const r of actorRects()) if (overlap(tx * T, ty * T, T, T, r.x, r.y, r.w, r.h)) return true;
