@@ -17,6 +17,7 @@ kbd{font:inherit;font-size:.75em;background:#0003;border-radius:4px;padding:0 4p
 #lvname{position:absolute;left:0;right:0;top:calc(var(--s,2)*3px);text-align:center;font-size:calc(var(--s,2)*3px + 5px);color:#fffb;text-shadow:0 1px 0 #0006;pointer-events:none}
 .hudbtns{position:absolute;top:calc(var(--s,2)*2px);right:calc(var(--s,2)*2px);display:flex;gap:6px;pointer-events:auto}
 body.editing .hudbtns,body.editing #lvname{display:none}
+#lvname{display:none!important}
 .hudbtns button{min-height:30px;padding:3px 10px;font-size:12px;background:#1f2a44cc;border-radius:999px}
 #toast{position:absolute;left:50%;top:calc(var(--s,2)*16px);transform:translateX(-50%);max-width:92%;background:#1f2a44ee;padding:8px 16px;border-radius:14px;font-size:13px;text-align:center;pointer-events:none;border-left:5px solid var(--accent)}
 
