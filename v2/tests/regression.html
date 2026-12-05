@@ -236,6 +236,15 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const n60 = runN6(H0), n61 = runN6(H1); V.N6 = { off: n60, on: n61 }; const okN6 = (o) => o.ok && o.n === 1 && o.same && o.ended && !o.err;
       add('N6 リフトに いろコピー: ブロックと おなじ 演出が 出て、リフトの いろは さいごに ただしい', okN6(n60) && okN6(n61), V.N6); }
 
+    // --- N7: リフトは ブロックに ぶつかると とまり、ブロックが なくなると また うごく。いる マスには ブロックを おけず、Undoで リフトも もどる ---
+    { const runN7 = (H) => { start(H, 16, 36); const g = H.g, G = g.G, TL = g.TL; let L = G.lifts[0]; G.energy = G.maxE = 999; const run = (n) => { let mx = -1; for (let i = 0; i < n; i++) { G.hitstop = 0; G.p.dead = 0; H.step(DT); mx = Math.max(mx, L.x); } return mx; };
+        G.front[10][29] = TL.STONE; G.col[10][29] = 0; G.lock[10][29] = 0; const mx1 = run(60 * 20), xs = L.x; run(60); const still = L.x === xs; G.front[10][29] = 0; const mx2 = run(60 * 20);
+        start(H, 16, 36); L = G.lifts[0]; G.energy = G.maxE = 999; run(100); G.front[10][22] = TL.STONE; G.col[10][22] = 0; G.lock[10][22] = 0; const t0 = L.t; const r = g.runTool({ tool: 'sort', rect: { x0: 22, y0: 10, x1: 31, y1: 10 }, opts: { sort: 'R' } });
+        const lc = Math.floor(L.x / 16), moved = G.front[10].indexOf(TL.STONE, 20); run(60); g.undoEdit();
+        return { stop: mx1 < 29 * 16 - 48 + 1 && mx1 > 400, still, resume: mx2 > 460, barrier: r.ok && moved < lc, undoT: Math.abs(L.t - t0) < 1e-9, mx1: Math.round(mx1), mx2: Math.round(mx2) }; };
+      const n70 = runN7(H0), n71 = runN7(H1); V.N7 = { off: n70, on: n71 }; const okN7 = (o) => o.stop && o.still && o.resume && o.barrier && o.undoT;
+      add('N7 リフトは ブロックで とまり、なくなると うごく。リフトの いる マスには おけず、Undoで リフトも もどる', okN7(n70) && okN7(n71), V.N7); }
+
     // --- N5: はなれた 場所の 編集は、カメラが そこへ いって 見せる(見せたあと、エナーの 画面へ もどる) ---
     { const runN5 = (H) => { start(H, 1, 35); for (let i = 0; i < 120; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true); const x0 = G.cam.x;
         const a = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } }); H.g.setEdit(false); const F = G.editFx, hasCam = !!(F && F.cam); let maxX = G.cam.x, err = '';
