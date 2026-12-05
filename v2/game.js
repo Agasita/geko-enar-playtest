@@ -383,7 +383,7 @@
         claimed.add(tx + ',' + ty);
         const isP = b.o === L, rx = dir[0] ? (isP ? (dir[0] > 0 ? L.w : -T) : b.o.rx + dir[0] * T) : tx * T - L.x, ry = dir[1] ? (isP ? (dir[1] > 0 ? L.h : -T) : b.o.ry + dir[1] * T) : ty * T - L.y;
         add.push({ tx, ty, rx, ry, dir });
-        bodies.push({ o: { x: L.x + rx, y: L.y + ry, w: T, h: T }, nx: n.x + rx, ny: n.y + ry });
+        bodies.push({ o: { x: L.x + rx, y: L.y + ry, w: T, h: T, rx, ry }, nx: n.x + rx, ny: n.y + ry }); // rx,ry: つぎの ブロックが つながる とき(れんさ)の もとに なる
       }
     }
     return { hard: false, soft, add };
