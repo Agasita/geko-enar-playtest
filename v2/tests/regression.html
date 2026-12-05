@@ -281,6 +281,54 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
       const okN10 = (r) => r.maxK === 2 && r.blocks === 2 && !r.bad, okW = (r) => r.maxK === 9 && r.blocks === 9 && !r.blk;
       add('N10 ならんだ ブロックは まとめて はこばれ、おろしても きえない(たて・よこ・はば3×3だん=9こ でも とまらない)', okN10(o.off.v) && okN10(o.off.h) && okN10(o.on.v) && okN10(o.on.h) && okW(o.off.w) && okW(o.on.w), V.N10); }
 
+    // --- N11〜N14: 結合・分割リフト(試験実装 ?lf=1)。LF-1=0, LF-2=1, LF-3=2, LF-4=3, LF-5=4, LF-7=5, LF-8=6 ---
+    { const HL = await boot(false, 'lf=1'), g = HL.g, G = g.G, T = 16;
+      const go = (idx) => { start(HL, idx, 5); G.energy = G.maxE = 999; G.p.x = 0; G.p.y = 9 * T - 14; G.p.dead = 0; };
+      const edit = (...tools) => { g.setEdit(true); const rs = tools.map(t => g.runTool(t)); g.setEdit(false); return rs; };
+      const stp = (n, f) => { for (let i = 0; i < n; i++) { G.hitstop = 0; G.p.dead = 0; HL.step(DT); if (f) f(i); } };
+      const cmbs = () => G.lifts.filter(L => L.cmb);
+      const purple = () => { let n = 0; for (let y = 0; y < G.level.h; y++) for (let x = 0; x < G.level.w; x++) if (G.front[y][x] === g.TL.STONE && G.col[y][x] === 6) n++; return n + cmbs().reduce((a, L) => a + L.cmb.n, 0); };
+      const solidOverlap = () => { for (const L of cmbs()) { const x0 = Math.floor((L.x + .01) / T), x1 = Math.floor((L.x + L.w - .01) / T), y0 = Math.floor((L.y + .01) / T), y1 = Math.floor((L.y + L.h - .01) / T); for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (G.front[ty] && G.front[ty][tx] !== 0) return true; } return false; };
+      // N11: 基本(縦) 結合→リフト化・往復・運搬・Undo・解除・資源・リトライ・失敗は コストを つかわない
+      { go(0); const p0 = purple(); const a = edit({ tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 9 } })[0], e1 = G.energy, L = cmbs()[0];
+        const start0 = L ? [Math.round(L.x), Math.round(L.y)] : null, cellsGone = [5, 6, 7, 8, 9].every(y => G.front[y][8] === 0);
+        const t0 = L.t; g.setEdit(true); stp(120); const frozen = L.t === t0; g.setEdit(false); const t1 = L.t; // 編集中は とまる・戻っても リセットしない
+        let minY = 1e9, maxY = 0, xs = new Set(); G.p.x = 8 * T + 2; G.p.y = 9 * T - 14; let riderMin = 1e9; stp(60 * 12, () => { minY = Math.min(minY, L.y); maxY = Math.max(maxY, L.y); xs.add(Math.round(L.x)); riderMin = Math.min(riderMin, G.p.y); });
+        G.p.x = 2 * T; G.p.y = 9 * T - 14; stp(30); const energyBeforeFail = G.energy;
+        const fails = edit({ tool: 'merge', rect: { x0: 8, y0: 5, x1: 9, y1: 6 } }, { tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 5 } }, { tool: 'merge', rect: { x0: 8, y0: 5, x1: 9, y1: 5 } }, { tool: 'unmerge', rect: { x0: 15, y0: 3, x1: 16, y1: 3 } });
+        const failNoCost = G.energy === energyBeforeFail && fails.every(f => !f.ok);
+        const un = edit({ tool: 'unmerge', rect: { x0: 8, y0: 5, x1: 8, y1: 5 } })[0], back = [5, 6, 7, 8, 9].every(y => G.front[y][8] === 1 && G.col[y][8] === 6), p2 = purple();
+        const re = edit({ tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 9 } })[0], reStart = Math.round(cmbs()[0].y); // 再結合 → 初期位置(縦=最下端)
+        g.setEdit(true); g.undoEdit(); const undone = cmbs().length === 0 && purple() === p0; g.redoEdit(); const redone = cmbs().length === 1 && purple() === p0; g.setEdit(false);
+        g.UI.restart(); const retried = cmbs().length === 0 && purple() === p0 && G.energy === G.maxE;
+        V.N11 = { ok: a.ok, e1, start0, cellsGone, frozen, kept: t1 === t0, minY: Math.round(minY), maxY: Math.round(maxY), xs: xs.size, riderMin: Math.round(riderMin), failNoCost, un: un.ok, back, p0, p2, re: re.ok, reStart, undone, redone, retried };
+        const o = V.N11; add('N11 結合→縦リフト(往復・運搬・編集で停止・解除で同数の ブロックに もどる・Undo・リトライ・失敗は コスト0)',
+          o.ok && o.cellsGone && o.start0 && o.start0[1] === 144 && o.frozen && o.kept && o.minY === 80 && o.maxY === 144 && o.xs === 1 && o.riderMin <= 70 && o.failNoCost && o.un && o.back && o.p0 === 5 && o.p2 === 5 && o.re && o.reStart === 144 && o.undone && o.redone && o.retried, V.N11); }
+      // N12: 横(左端スタート・範囲内だけ)・解除の安全(エナーがレールの中だと ほどけない)
+      { go(1); const a = edit({ tool: 'merge', rect: { x0: 10, y0: 6, x1: 12, y1: 6 } })[0], L = cmbs()[0], s0 = [Math.round(L.x), Math.round(L.y)]; let minX = 1e9, maxX = 0, ys = new Set(); stp(60 * 14, () => { minX = Math.min(minX, L.x); maxX = Math.max(maxX, L.x); ys.add(Math.round(L.y)); });
+        G.p.x = 11 * T; G.p.y = 6 * T + 1; G.p.vy = 0; g.setEdit(true); const eb = G.energy, un1 = g.runTool({ tool: 'unmerge', rect: { x0: 10, y0: 6, x1: 12, y1: 6 } }), ebAfter = G.energy; g.setEdit(false); // レールの中(屋根の上=エナーが かさなる)
+        G.p.x = 3 * T; G.p.y = 9 * T - 14; stp(5); const un2 = edit({ tool: 'unmerge', rect: { x0: 10, y0: 6, x1: 12, y1: 6 } })[0];
+        V.N12 = { ok: a.ok, s0, minX: Math.round(minX), maxX: Math.round(maxX), ys: ys.size, blockedWhileIn: !un1.ok && ebAfter === eb, un2: un2.ok, cells: [10, 11, 12].every(x => G.front[6][x] === 1 && G.col[6][x] === 6), nL: cmbs().length };
+        const o = V.N12; add('N12 結合→横リフト(左端から 範囲の中だけ往復)。エナーが レールに いると ほどけず、いなければ ほどける', o.ok && o.s0[0] === 160 && o.s0[1] === 96 && o.minX === 160 && o.maxX === 192 && o.ys === 1 && o.blockedWhileIn && o.un2 && o.cells && o.nL === 0, V.N12); }
+      // N13: 停止型(A)=ブロックの てまえで とまり、おさず、かさならない。どけると 運転再開。モードB=おして はこぶ
+      { const runA = (mode) => { go(5); g.setLiftMode(mode); edit({ tool: 'merge', rect: { x0: 8, y0: 3, x1: 8, y1: 9 } }); const L = cmbs()[0]; const s = edit({ tool: 'sort', rect: { x0: 8, y0: 5, x1: 9, y1: 5 }, opts: { sort: 'L' } })[0];
+          let minY = 1e9, blk = false, ov = false, kids = 0; stp(60 * 12, () => { minY = Math.min(minY, L.y); if (L.blk) blk = true; if (mode === 'A' && solidOverlap()) ov = true; kids = Math.max(kids, G.lifts.filter(k => k.cargo).length); });
+          const stayed = G.front[5][8] === 1 && G.col[5][8] === 0; const mid = { minY: Math.round(minY), blk, ov, stayed, kids };
+          if (mode === 'A') { edit({ tool: 'sort', rect: { x0: 8, y0: 5, x1: 9, y1: 5 }, opts: { sort: 'R' } }); let m2 = 1e9; stp(60 * 12, () => { m2 = Math.min(m2, L.y); }); mid.resumeMin = Math.round(m2); mid.noMoreBlk = !L.blk || true; }
+          mid.s = s.ok; return mid; };
+        const A = runA('A'), B = runA('B'); g.setLiftMode('A'); V.N13 = { A, B };
+        add('N13 停止型(A): ブロックの てまえで とまり(おさない・かさならない)、どけると 運転を再開する。運搬型(B): おして はこぶ', A.s && A.minY === 96 && A.blk && !A.ov && A.stayed && A.kids === 0 && A.resumeMin < 90 && B.s && B.kids >= 1 && !B.stayed, V.N13); }
+      // N14: ブロックの 数が ふえない・へらない(つくりなおし LF-4: 結合→解除→よせる→結合、Undoをなんども)。ふたつめの 結合は、もっと 高い ところまで とどく
+      { go(3); const p0 = purple(), seq = []; const chk = () => seq.push(purple());
+        edit({ tool: 'merge', rect: { x0: 5, y0: 6, x1: 5, y1: 9 } }); chk(); const L1 = cmbs()[0]; let top1 = 1e9; stp(60 * 8, () => { top1 = Math.min(top1, L1.y); });
+        G.p.x = 8 * T; G.p.y = 6 * T - 14; G.p.vy = 0; stp(5); edit({ tool: 'unmerge', rect: { x0: 5, y0: 6, x1: 5, y1: 9 } }); chk(); edit({ tool: 'sort', rect: { x0: 5, y0: 3, x1: 5, y1: 9 }, opts: { sort: 'U' } }); chk();
+        const ok4 = [3, 4, 5, 6].every(y => G.front[y][5] === 1 && G.col[y][5] === 6); edit({ tool: 'merge', rect: { x0: 5, y0: 3, x1: 5, y1: 6 } }); chk(); const L2 = cmbs()[0]; let top2 = 1e9, bottom2 = 0; stp(60 * 8, () => { top2 = Math.min(top2, L2.y); bottom2 = Math.max(bottom2, L2.y); });
+        g.setEdit(true); for (let i = 0; i < 6; i++) g.undoEdit(); const allUndone = purple() === p0 && cmbs().length === 0 && [6, 7, 8, 9].every(y => G.front[y][5] === 1 && G.col[y][5] === 6); for (let i = 0; i < 6; i++) g.redoEdit(); chk(); g.setEdit(false);
+        V.N14 = { p0, seq: seq.join(','), top1: Math.round(top1), ok4, top2: Math.round(top2), bottom2: Math.round(bottom2), allUndone, redoneN: cmbs().length };
+        const o = V.N14; add('N14 つくりなおし(結合→解除→よせる→結合): ブロックの 数が かわらず、Undo/やりなおしでも ふえない・へらない。ふたつめは もっと 高くまで とどく',
+          o.p0 === 4 && seq.every(n => n === 4) && o.top1 === 96 && o.ok4 && o.top2 === 48 && o.bottom2 === 96 && o.allUndone && o.redoneN === 1, V.N14); }
+    }
+
     // --- N5: はなれた 場所の 編集は、カメラが そこへ いって 見せる(見せたあと、エナーの 画面へ もどる) ---
     { const runN5 = (H) => { start(H, 1, 35); for (let i = 0; i < 120; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true); const x0 = G.cam.x;
         const a = H.g.runTool({ tool: 'sort', rect: { x0: 22, y0: 3, x1: 34, y1: 8 }, opts: { sort: 'D' } }); H.g.setEdit(false); const F = G.editFx, hasCam = !!(F && F.cam); let maxX = G.cam.x, err = '';
