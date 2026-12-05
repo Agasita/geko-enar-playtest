@@ -238,7 +238,7 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
 
     // --- N7: リフトは ブロックに ぶつかると とまり、ブロックが なくなると また うごく。いる マスには ブロックを おけず、Undoで リフトも もどる ---
     { const runN7 = (H) => { start(H, 16, 36); const g = H.g, G = g.G, TL = g.TL; let L = G.lifts[0]; G.energy = G.maxE = 999; const run = (n) => { let mx = -1; for (let i = 0; i < n; i++) { G.hitstop = 0; G.p.dead = 0; H.step(DT); mx = Math.max(mx, L.x); } return mx; };
-        G.front[10][29] = TL.STONE; G.col[10][29] = 0; G.lock[10][29] = 0; const mx1 = run(60 * 20), xs = L.x; run(60); const still = L.x === xs; G.front[10][29] = 0; const mx2 = run(60 * 20);
+        G.front[10][29] = TL.STONE; G.col[10][29] = 0; G.lock[10][29] = 1; const mx1 = run(60 * 20), xs = L.x; run(60); const still = L.x === xs; G.front[10][29] = 0; G.lock[10][29] = 0; const mx2 = run(60 * 20);
         start(H, 16, 36); L = G.lifts[0]; G.energy = G.maxE = 999; run(100); G.front[10][22] = TL.STONE; G.col[10][22] = 0; G.lock[10][22] = 0; const t0 = L.t; const r = g.runTool({ tool: 'sort', rect: { x0: 22, y0: 10, x1: 31, y1: 10 }, opts: { sort: 'R' } });
         const lc = Math.floor(L.x / 16), moved = G.front[10].indexOf(TL.STONE, 20); run(60); g.undoEdit();
         return { stop: mx1 < 29 * 16 - 48 + 1 && mx1 > 400, still, resume: mx2 > 460, barrier: r.ok && moved < lc, undoT: Math.abs(L.t - t0) < 1e-9, mx1: Math.round(mx1), mx2: Math.round(mx2) }; };
@@ -250,6 +250,16 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
         G.front[10][29] = TL.STONE; G.col[10][29] = 4; G.lock[10][29] = lock; const mx = run(60 * 20); return { mx: Math.round(mx), gone: G.front[10][29] === 0 }; };
       const a0 = runN8(H0, 0), a1 = runN8(H1, 0), b0 = runN8(H0, 1), b1 = runN8(H1, 1); V.N8 = { crush: [a0, a1], protectd: [b0, b1] };
       add('N8 リフトは もろい ブロックを おしつぶして すすむ。「まもる」で まもった ブロックは つぶせず とまる', [a0, a1].every(o => o.gone && o.mx >= 460) && [b0, b1].every(o => !o.gone && o.mx < 420), V.N8); }
+
+    // --- N9: リフトは 編集で うごかせる ブロックを おして はこぶ(編集に はいると マスへ もどる)。さきが かたければ おせず とまる ---
+    { const runN9 = (H) => { start(H, 16, 36); const g = H.g, G = g.G, TL = g.TL, L = G.lifts[0]; G.energy = G.maxE = 999; const st = (n, f) => { for (let i = 0; i < n; i++) { G.hitstop = 0; G.p.dead = 0; H.step(DT); if (f && f()) break; } };
+        G.front[10][29] = TL.STONE; G.col[10][29] = 0; G.lock[10][29] = 0; const kids = () => G.lifts.filter(k => k.cargo).length;
+        st(60 * 20, () => kids() > 0); const seen = kids() > 0; st(20); const mid = kids(); g.setEdit(true); const eK = kids(), eC = G.front[10].filter(t => t === TL.STONE).length; g.setEdit(false); st(60 * 30);
+        const end = G.front[10].indexOf(TL.STONE, 20), endCells = G.front[10].filter(t => t === TL.STONE).length, endKids = kids();
+        start(H, 16, 36); G.front[10][29] = TL.STONE; G.col[10][29] = 0; G.lock[10][29] = 0; G.front[10][30] = TL.STONE; G.col[10][30] = 0; G.lock[10][30] = 1; let mx = -1; for (let i = 0; i < 60 * 20; i++) { G.hitstop = 0; G.p.dead = 0; H.step(DT); mx = Math.max(mx, G.lifts[0].x); }
+        return { seen, mid, eK, eC, end, endCells, endKids, stopMx: Math.round(mx), stopKept: G.front[10][29] === TL.STONE && kids() === 0 }; };
+      const n90 = runN9(H0), n91 = runN9(H1); V.N9 = { off: n90, on: n91 }; const okN9 = (o) => o.seen && o.mid >= 1 && o.eK === 0 && o.eC === 1 && o.end >= 30 && o.endCells === 1 && o.endKids === 0 && o.stopMx < 420 && o.stopKept;
+      add('N9 リフトは 編集で うごかせる ブロックを おして はこぶ(編集に はいると マスへ もどる)。さきが かたければ とまる', okN9(n90) && okN9(n91), V.N9); }
 
     // --- N5: はなれた 場所の 編集は、カメラが そこへ いって 見せる(見せたあと、エナーの 画面へ もどる) ---
     { const runN5 = (H) => { start(H, 1, 35); for (let i = 0; i < 120; i++) H.step(DT); const G = H.g.G; G.energy = 999; H.g.setEdit(true); const x0 = G.cam.x;
