@@ -334,8 +334,14 @@
   function updateLifts(dt) {
     const p = G.p;
     for (const L of G.lifts) {
-      if (L.ctl < 0 || (G.idOn && G.idOn[L.ctl])) L.t += dt; // はんていセルで うごかす リフトは、ONの あいだだけ うごく
-      const n = liftAt(L, L.t), dx = n.x - L.x, dy = n.y - L.y, ride = !p.dead && onLift(L);
+      const run = L.ctl < 0 || (G.idOn && G.idOn[L.ctl]); // はんていセルで うごかす リフトは、ONの あいだだけ うごく
+      let tn = run ? L.t + dt : L.t, n = liftAt(L, tn);
+      if (run && !L.gone && liftHitsBlock(L, n.x, n.y)) { // ブロックに ぶつかる: その場で とまる(ブロックが なくなったら、また うごきだす)
+        if (!L.blk) { L.blk = true; const hx = n.x > L.x ? L.x + L.w : n.x < L.x ? L.x : L.x + L.w / 2, hy = n.y > L.y ? L.y + L.h : n.y < L.y ? L.y : L.y + L.h / 2; spawnParts(hx, hy, 5, '#FFFFFF', 40); }
+        tn = L.t; n = { x: L.x, y: L.y };
+      } else if (run) L.blk = false;
+      L.t = tn;
+      const dx = n.x - L.x, dy = n.y - L.y, ride = !p.dead && onLift(L);
       // きいろ(もろい)のリフトは、のると0.5びょうでくずれて、しばらくきえる
       if (L.gone > 0) { L.gone -= dt; if (L.gone <= 0) { L.gone = 0; L.stand = 0; } } else if (L.col === 4) { L.stand = ride ? L.stand + dt : Math.max(0, L.stand - dt); if (L.stand > .5) { L.gone = 2.6; spawnParts(L.x + L.w / 2, L.y + 6, 12, '#F5C842', 60); SFX.hit(); } }
       const riders = liftOn(L) ? G.enemies.filter(e => !e.dead && !e.hidden && ONLIFT[e.type] && e.x + e.w > L.x && e.x < L.x + L.w && Math.abs(e.y + e.h - L.y) <= 2.5) : []; // リフトに のっている てき
@@ -351,7 +357,14 @@
       }
     }
   }
-  const liftRailHit = (tx, ty) => G.lifts && G.lifts.some(L => tx >= L.rail.x0 && tx <= L.rail.x1 && ty >= L.rail.y0 && ty <= L.rail.y1);
+  // リフトが(x,y)へ すすむと、いまは かさなっていない マスの かべ・ブロックに あたるか。いま すでに かさなっている マスは むし(フィルターで かくれていた ブロックが もどった ときに うまって うごけなくならない ように)
+  function liftHitsBlock(L, x, y) {
+    const E = .01, a = [Math.floor((L.x + E) / T), Math.floor((L.x + L.w - E) / T), Math.floor((L.y + E) / T), Math.floor((L.y + L.h - E) / T)];
+    const x0 = Math.floor((x + E) / T), x1 = Math.floor((x + L.w - E) / T), y0 = Math.floor((y + E) / T), y1 = Math.floor((y + L.h - E) / T);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { if (tx >= a[0] && tx <= a[1] && ty >= a[2] && ty <= a[3]) continue; if (solidCell(tx, ty)) return true; }
+    return false;
+  }
+  const liftOverCell = (tx, ty) => G.lifts && G.lifts.some(L => liftOn(L) && overlap(tx * T, ty * T, T, T, L.x, L.y, L.w, L.h)); // リフトの いる マス(リンカちゃんは、リフトが とおりすぎるまで かたまらない)
   function boxHitsSolid(x, y, w, h) {
     if (G.lifts) for (const L of G.lifts) if (liftOn(L) && x < L.x + L.w && x + w > L.x && y < L.y + L.h && y + h > L.y) return true;
     const x0 = Math.floor(x / T), x1 = Math.floor((x + w - .001) / T), y0 = Math.floor(y / T), y1 = Math.floor((y + h - .001) / T);
@@ -626,21 +639,21 @@
     if (e.rx !== undefined && !(e.cool > 0)) { // さんしょうさきに ブロックが なければ、リンカちゃんも 「から」(てんせんの わくと 目だけ。とおりぬけられる)。ブロックが できたら かたまる
       const rT = inb(e.rx, e.ry) ? G.front[e.ry][e.rx] : 0, rC = inb(e.rx, e.ry) ? G.col[e.ry][e.rx] : 0, rSolid = rT === TL.STEEL; // はがねも まねできる
       const has = inb(e.rx, e.ry) && (rSolid || (isBlockT(rT) && blockVisible(e.rx, e.ry)));
-      if (has && e.empty && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) e.empty = false; else if (!has) e.empty = true; // ひとが なかに いる あいだは かたまらない
+      if (has && e.empty && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h) && !liftOverCell(e.gx, e.gy)) e.empty = false; else if (!has) e.empty = true; // ひとが なかに いる あいだは かたまらない
       // 磁石を まねして いる ときは、ほんとうの 磁石(G.frontの MAGNET)に なる。磁石と おなじ うごき(はがねに ひきよせられる)を する
       const refMag = has && G.front[e.ry][e.rx] === TL.MAGNET;
       if (e.magOn && G.front[e.gy][e.gx] !== TL.MAGNET) { e.magOn = false; if (G.lock[e.gy][e.gx] === LOCK_ID.LINKA) G.lock[e.gy][e.gx] = 0; }
       if (e.magOn && !refMag) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.magOn = false; }
-      else if (!e.magOn && refMag && !e.empty && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.MAGNET; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.magOn = true; }
+      else if (!e.magOn && refMag && !e.empty && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h) && !liftOverCell(e.gx, e.gy)) { G.front[e.gy][e.gx] = TL.MAGNET; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.magOn = true; }
       // ひびわれブロックを まねして いる ときは、ほんとうの ひびわれブロックに なる(ふんだり ダッシュで こわれる)
       const refCrk = has && (G.front[e.ry][e.rx] === TL.CRACK || ((G.front[e.ry][e.rx] === TL.STONE || G.front[e.ry][e.rx] === TL.GLASSED) && G.col[e.ry][e.rx] === 4));
       if (e.crkOn && !refCrk) { if (G.front[e.gy][e.gx] === TL.STONE) { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; } G.lock[e.gy][e.gx] = 0; e.crkOn = false; }
-      else if (!e.crkOn && refCrk && !e.empty && !e.magOn && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = TL.STONE; G.col[e.gy][e.gx] = 4; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.crkOn = true; }
+      else if (!e.crkOn && refCrk && !e.empty && !e.magOn && !e.rlOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h) && !liftOverCell(e.gx, e.gy)) { G.front[e.gy][e.gx] = TL.STONE; G.col[e.gy][e.gx] = 4; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.crkOn = true; }
       // はがね・マグマ(赤)・氷(青)も、ほんとうの ブロックに なる(はがね→磁石を ひきよせる、マグマ→ふれると いたい、赤と氷→となりあうと とける)
       const rlWant = !has ? null : rSolid ? { t: rT, c: 0 } : ((rT === TL.STONE || rT === TL.GLASSED) && (rC === 1 || rC === 2)) ? { t: rT, c: rC } : null, rlKey = rlWant ? rlWant.t + ':' + rlWant.c : '';
       if (e.rlOn && (G.front[e.gy][e.gx] === 0 || G.lock[e.gy][e.gx] !== LOCK_ID.LINKA)) { e.rlOn = false; e.rlK = ''; }
       if (e.rlOn && rlKey !== e.rlK) { if (rlWant) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; e.rlK = rlKey; } else { G.front[e.gy][e.gx] = 0; G.col[e.gy][e.gx] = 0; G.lock[e.gy][e.gx] = 0; e.rlOn = false; e.rlK = ''; } }
-      else if (!e.rlOn && rlWant && !e.empty && !e.magOn && !e.crkOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h)) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.rlOn = true; e.rlK = rlKey; }
+      else if (!e.rlOn && rlWant && !e.empty && !e.magOn && !e.crkOn && G.front[e.gy][e.gx] === 0 && !overlap(e.gx * T, e.gy * T, T, T, p.x, p.y, p.w, p.h) && !liftOverCell(e.gx, e.gy)) { G.front[e.gy][e.gx] = rlWant.t; G.col[e.gy][e.gx] = rlWant.c; G.lock[e.gy][e.gx] = LOCK_ID.LINKA; e.rlOn = true; e.rlK = rlKey; }
     } // さんしょうさきの ブロックと おなじ いろ(しゅるい)に かわる
     // (となりの あつい ブロックで にげる うごきは なくなった)
     const tx0 = e.gx * T + 1, ty0 = e.gy * T + 2;
@@ -783,11 +796,11 @@
   const isMovable = (x, y) => isBlk(x, y) && !G.lock[y][x];
   function actorRects() {
     const r = [{ x: G.p.x, y: G.p.y, w: G.p.w, h: G.p.h }];
+    for (const L of G.lifts || []) if (liftOn(L)) r.push({ x: L.x, y: L.y, w: L.w, h: L.h }); // リフトも、いる ところには ブロックを おけない(通り道ぜんぶは ふさがない)
     for (const e of G.enemies) if (!e.dead && !(e.type === 'fake' && (e.magOn || e.crkOn || e.rlOn))) r.push({ x: e.x, y: e.y, w: e.w, h: e.h }); // 磁石に なった リンカちゃんは、磁石の かたまりの なかま
     return r;
   }
   function cellBlocked(tx, ty) { // ひと・てき・リフトのみちとかさなるマスには、ブロックをおけない
-    if (liftRailHit(tx, ty)) return true;
     if (G.doors && G.doors.some(d => tx === d.x && ty >= d.y && ty < d.y + d.h)) return true;
     for (const r of actorRects()) if (overlap(tx * T, ty * T, T, T, r.x, r.y, r.w, r.h)) return true;
     return false;
@@ -1017,7 +1030,7 @@
   function snapshot() {
     return {
       front: G.front.map(r => r.slice()), col: G.col.map(r => r.slice()), lock: G.lock.map(r => r.slice()), under: JSON.stringify(G.under),
-      hideRow: [...G.hideRow], hideCol: [...G.hideCol], filter: G.filter, lc: G.lifts.map(L => L.col), lm: G.lifts.map(L => !!L.mark),
+      hideRow: [...G.hideRow], hideCol: [...G.hideCol], filter: G.filter, lc: G.lifts.map(L => L.col), lm: G.lifts.map(L => !!L.mark), lt: G.lifts.map(L => L.t),
       en: G.enemies.map(e => ({ e, x: e.x, y: e.y, bx: e.bx, dead: e.dead })), pick: G.pick.map(k => ({ k, x: k.x, gone: !!k.gone })),
       checks: G.checks.map(c => ({ c, x: c.x, gone: !!c.gone })), flagX: G.flag.x, resp: { x: G.respawn.x, y: G.respawn.y }, px: G.p.x,
       areas: (G.areas || []).map(r => Object.assign({}, r)), zt: G.zoomT || 0, inset: G.inset ? Object.assign({}, G.inset) : null, split: G.split ? Object.assign({}, G.split) : null,
@@ -1027,6 +1040,7 @@
     G.mgs = []; G.under = s.under ? JSON.parse(s.under) : {};
     G.front = s.front.map(r => r.slice()); G.col = s.col.map(r => r.slice()); G.lock = s.lock.map(r => r.slice());
     G.hideRow = new Set(s.hideRow); G.hideCol = new Set(s.hideCol); G.filter = s.filter; if (s.lc) s.lc.forEach((c, i) => { G.lifts[i].col = c; G.lifts[i].mark = !!(s.lm && s.lm[i]); });
+    if (s.lt) s.lt.forEach((t, i) => { const L = G.lifts[i]; if (L) { L.t = t; const q = liftAt(L, t); L.x = q.x; L.y = q.y; L.blk = false; } }); // リフトも いっしょに もどる
     for (const o of s.en) { o.e.x = o.x; o.e.y = o.y; if (o.bx !== undefined) o.e.bx = o.bx; o.e.dead = o.dead; }
     for (const o of s.pick) { o.k.x = o.x; o.k.gone = o.gone; }
     for (const o of s.checks) { o.c.x = o.x; o.c.gone = o.gone; }
@@ -2442,7 +2456,7 @@
     items.push([tileSample(() => drawSwitch({ x: 0, y: 0, id: 0, on: false }, 0, 0)), 'スイッチ', '磁石が重なるとONになり、そのまま維持。同じ色の扉が開く']);
     items.push([tileSample(() => { const save = G.doors; G.doors = [{ x: 0, y: 0, h: 1, id: 0, open: false, anim: 0 }]; try { drawDoors(0, 0); } finally { G.doors = save; } }), '扉', '対応するスイッチや判定セルで開く。閉じている間は通れず、ブロックも置けない']);
     items.push(['h', '仕掛け・カギ']);
-    items.push([tileSample(() => { const save = G.lifts; G.lifts = [{ x: 0, y: 0, w: 16, h: 16, vert: true }]; try { drawLifts(0, 0); } finally { G.lifts = save; } }), 'リフト', '決まった道を往復する足場。乗ると運ばれる。リフトは編集で動かせず、通り道にブロックも置けない。色の性質やフィルターが効き、ガラス製は「いろコピー」が使える']);
+    items.push([tileSample(() => { const save = G.lifts; G.lifts = [{ x: 0, y: 0, w: 16, h: 16, vert: true }]; try { drawLifts(0, 0); } finally { G.lifts = save; } }), 'リフト', '決まった道を往復する足場。乗ると運ばれる。リフトは編集で動かせないけれど、ブロックにぶつかると止まり、ブロックがなくなるとまた動く。リフトのいるマスにはブロックを置けない。色の性質やフィルターが効き、ガラス製は「いろコピー」が使える']);
     items.push([tileSample(() => { drawBlock(TL.STONE, 0, 0, 0, true, true, undefined, 0); if (SOLID) drawLock(0, 0); else { ctx.fillStyle = '#1F2A44'; ctx.fillRect(9, 1, 6, 7); icon(LOCK, 10, 2, '#F5C842'); } }), 'カギ（保護）', '保護されたブロック。編集やフィルターが効かず、寄せるときの仕切りになる。「まもりをはずす」で解除できる']);
     items.push([blk(0, .28), '薄い表示', 'フィルターで残す色以外のブロック（ガラスを含む）は薄くなり、通り抜けられる']);
     // 体験版: ステージに でてこない しかけ(磁石・判定セル・リフト)の せつめいは だす (見せない)
@@ -2511,7 +2525,7 @@
     base: ['きじゅんブロック', 'ワールドの 土台に なる かべ・ゆか。となりと つながる。編集できない。磁石は ひきよせない'],
     spike: ['トゲ', 'さわると ミス'],
     magnet: ['磁石ブロック', 'いちばん ちかい 鋼へ、まっすぐ うごく。とちゅうに ブロックが あると うごかない'],
-    lift: ['リフト', 'きまった みちを おうふくする あし場。のると はこばれる。ブロックに はさまれると ミス'],
+    lift: ['リフト', 'きまった みちを おうふくする あし場。のると はこばれる。ブロックに ぶつかると とまって、ブロックが なくなると また うごく。ブロックに はさまれると ミス'],
     switch: ['スイッチ', '磁石が かさなると ONに なって、おなじ 色の 扉が あく'],
     door: ['扉', 'おなじ 色の スイッチや 判定セルで あく。とじている あいだは とおれない'],
     judge_exist: ['判定セル（存在）', 'この マスに ブロックが あると ON。おなじ 色の 扉が あく'],

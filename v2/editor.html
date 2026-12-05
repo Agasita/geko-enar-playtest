@@ -634,7 +634,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     if (!solid(d.start[0], d.start[1] + 1)) out.push('スタートの足もとに、地面がありません');
     if (d.flag[1] + 1 < L.h && !solid(d.flag[0], d.flag[1] + 1)) out.push('ゴールの足もとに、地面がありません');
     d.lifts.forEach((l, i) => { const x0 = Math.min(l.x, l.x + l.dx), x1 = Math.max(l.x, l.x + l.dx) + l.w - 1, y0 = Math.min(l.y, l.y + l.dy), y1 = Math.max(l.y, l.y + l.dy); let hit = false;
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (solid(x, y)) hit = true; if (hit) out.push('リフト' + (i + 1) + 'の道に、ブロックがあります（ぶつかります）'); });
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (solid(x, y)) hit = true; if (hit) out.push('リフト' + (i + 1) + 'の道に、ブロックがあります（そこでリフトが止まります。わざとなら、そのままでOK）'); });
     d.lifts.forEach((l, i) => { if (l.ctl !== undefined && !d.judges.some(j => j[4] === l.ctl)) out.push('リフト' + (i + 1) + 'を動かす判定セル（' + (l.ctl + 1) + '）がありません'); });
     d.judges.forEach(j => { if (!d.doors.some(q => q[3] === j[4]) && !d.lifts.some(l => l.ctl === j[4])) out.push('判定セル（' + j[4] + '）に、同じ番号の扉がありません'); });
     d.switches.forEach(s => { if (!d.doors.some(q => q[3] === s[2])) out.push('スイッチ' + s[2] + 'に、同じ色の扉がありません'); });
