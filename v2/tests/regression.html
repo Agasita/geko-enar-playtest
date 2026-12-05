@@ -344,6 +344,12 @@ iframe{position:absolute;left:-9999px;width:960px;height:600px;border:0}
         goId('EX-2'); const f = edit({ tool: 'merge', rect: R, opts: { liftAxis: 'v', liftK: 6 } })[0]; res.fail = !f.ok;
         goId('EX-2'); for (let x = 2; x <= 6; x++) { G.front[2][x] = 1; G.col[2][x] = 6; } const hr = { x0: 2, y0: 2, x1: 6, y1: 2 }, h = edit({ tool: 'merge', rect: hr, opts: { liftAxis: 'h', liftK: 2 } })[0], M = cmbs()[0]; res.h = h.ok && [M.w, M.h, M.vert]; let mx0 = 1e9, mx1 = -1e9; if (h.ok) stp(60 * 14, () => { mx0 = Math.min(mx0, M.x); mx1 = Math.max(mx1, M.x); }); res.trav = Math.round(mx1 - mx0);
         V.N16b = res; add('N16b あしばの ながさ: たて k=2 は 32×32 / はんいを こえる k は 失敗 / よこ 5×1 の k=2 は 32×16 で よこに 3マス うごく / ほどくと もとの 盤面', res.v && res.v[0] === 32 && res.v[1] === 32 && res.same && res.fail && res.h && res.h[0] === 32 && res.h[1] === 16 && res.h[2] === false && res.trav === 48, V.N16b); }
+      // N16c: フィラーマンは、結合リフトの レールには ブロックを つくらない(わりこまれて リフトが とまりつづけない)。レールの そとには ふつうに つくる
+      { goId('EX-2'); const R = { x0: 6, y0: 4, x1: 7, y1: 9 }; edit({ tool: 'merge', rect: R, opts: { liftAxis: 'v' } }); const L = cmbs()[0];
+        const mk = (tx, ty) => ({ type: 'autofill', x: tx * 16 + 2, y: ty * 16 + 4, w: 12, h: 12, ox: 2, oy: 4, hp: 1, cd: 0, made: 0, cap: 1e9, max: 1e9, reach: 12, rate: 2.2, c: 0, dir: 1, d: 1, dead: false, frozen: 0, t: 0, flash: 0, stun: 0, k: 90 });
+        G.enemies.push(mk(5, 6)); stp(60 * 3, () => {}); const inRail = G.front[7][6] !== 0 || G.front[7][7] !== 0; G.enemies.pop();
+        G.enemies.push(mk(2, 6)); stp(60 * 3, () => {}); const outRail = G.front[7][3] !== 0; G.enemies.pop();
+        V.N16c = { inRail, outRail, blk: !!L.blk }; add('N16c フィラーマンは 結合リフトの レールには ブロックを つくらない / レールの そとには ふつうに つくる', !inRail && outRail && !L.blk, V.N16c); }
       // N17: 既存ブロックの リフト化(コア＋おなじ ブロック): 色の せいしつを 引きつぎ、コアの いちで でばが きまる。失敗は コスト0。解除で もとの 盤面
       { const R = {}; goId('EX-3'); let g0 = grid(); R.ice = [edit({ tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 9 } })[0].ok, cmbs()[0].col, cmbs()[0].cmb.start]; G.p.x = 0; stp(5); R.iceBack = edit({ tool: 'unmerge', rect: { x0: 8, y0: 5, x1: 8, y1: 9 } })[0].ok && grid() === g0;
         goId('EX-3'); R.noCore = !edit({ tool: 'merge', rect: { x0: 8, y0: 5, x1: 8, y1: 8 } })[0].ok; R.noBlk = !edit({ tool: 'merge', rect: { x0: 8, y0: 9, x1: 9, y1: 9 } })[0].ok;
