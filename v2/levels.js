@@ -24,6 +24,7 @@
       judge(x, y, type, color, id) { m.judges.push([x, y, type, color || 0, id || 0]); },
       sw(x, y, id) { m.switches.push([x, y, id || 0]); },
       door(x, y, h, id) { m.doors.push([x, y, h, id || 0]); },
+      doorH(x, y, w, id) { m.doors.push([x, y, w, id || 0, 'h']); },
       spark(x, y) { m.sparks.push([x, y]); },
       check(x, y) { m.checks.push([x, y]); },
     };
