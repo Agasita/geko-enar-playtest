@@ -213,12 +213,12 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     const front = [], color = [], lock = [];
     for (let y = 0; y < h; y++) { front.push(new Array(w).fill('.')); color.push(new Array(w).fill(0)); lock.push(new Array(w).fill(0)); }
     for (let y = h - 2; y < h; y++) front[y].fill('B');
-    return { w, h, front, color, lock, ents: [], gems: [], checks: [], sparks: [], lifts: [], switches: [], doors: [], judges: [], start: [2, h - 3], flag: [w - 4, h - 3] };
+    return { w, h, front, color, lock, ents: [], gems: [], checks: [], sparks: [], keys: [], lifts: [], switches: [], doors: [], judges: [], start: [2, h - 3], flag: [w - 4, h - 3] };
   }
   function fromLevel(lv) {
     const h = lv.front.length;
     return { w: lv.w, h, front: lv.front.map(r => Array.from(r).map(c => c === 'c' ? '#' : c)), color: lv.color.map((r, y) => r.map((v, x) => lv.front[y][x] === 'c' ? 4 : v)), lock: (lv.lock || lv.front.map(() => new Array(lv.w).fill(0))).map(r => r.slice()),
-      ents: (lv.ents || []).map(e => { const o = Object.assign({}, e); if (o.type === 'guard' || o.type === 'moji') o.type = 'walker'; /* かたいこうらは なくなった */ if (o.type === 'circ' && o.ranges && o.ranges[0]) { o.x = Math.min(o.ranges[0][0], o.ranges[0][2]); o.y = Math.min(o.ranges[0][1], o.ranges[0][3]); } return o; }), gems: (lv.gems || []).map(g => g.slice()), checks: (lv.checks || []).map(c => c.slice()), sparks: (lv.sparks || []).map(c => c.slice()),
+      ents: (lv.ents || []).map(e => { const o = Object.assign({}, e); if (o.type === 'guard' || o.type === 'moji') o.type = 'walker'; /* かたいこうらは なくなった */ if (o.type === 'circ' && o.ranges && o.ranges[0]) { o.x = Math.min(o.ranges[0][0], o.ranges[0][2]); o.y = Math.min(o.ranges[0][1], o.ranges[0][3]); } return o; }), gems: (lv.gems || []).map(g => g.slice()), checks: (lv.checks || []).map(c => c.slice()), sparks: (lv.sparks || []).map(c => c.slice()), keys: (lv.keys || []).map(c => c.slice()),
       switches: (lv.switches || []).map(s => s.slice()), doors: (lv.doors || []).map(d => d.slice()), judges: (lv.judges || []).map(j => j.slice()),
       lifts: (lv.lifts || []).map(l => ({ x: l.x, y: l.y, w: l.w, dx: l.dx, dy: l.dy, period: l.period || 7, phase: l.phase || 0, col: l.col || 0, ctl: l.ctl === undefined ? -1 : l.ctl })), start: lv.start.slice(), flag: lv.flag.slice() };
   }
@@ -238,7 +238,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     for (let y = 0; y < L.h; y++) { const ny = y + dy; if (ny < 0) continue; for (let x = 0; x < Math.min(w, L.w); x++) { n.front[ny][x] = L.front[y][x]; n.color[ny][x] = L.color[y][x]; n.lock[ny][x] = L.lock[y][x]; } }
     const ok = (x, y) => x >= 0 && x < w && y + dy >= 0;
     n.ents = L.ents.filter(e => ok(e.x, e.y)).map(e => Object.assign({}, e, { y: e.y + dy }, e.ranges ? { ranges: e.ranges.map(r => [r[0], r[1] + dy, r[2], r[3] + dy]) } : {})); n.gems = L.gems.filter(g => ok(g[0], g[1])).map(g => [g[0], g[1] + dy]);
-    n.checks = L.checks.filter(c => ok(c[0], c[1])).map(c => [c[0], c[1] + dy]); n.sparks = L.sparks.filter(c => ok(c[0], c[1])).map(c => [c[0], c[1] + dy]);
+    n.checks = L.checks.filter(c => ok(c[0], c[1])).map(c => [c[0], c[1] + dy]); n.sparks = L.sparks.filter(c => ok(c[0], c[1])).map(c => [c[0], c[1] + dy]); n.keys = (L.keys || []).filter(c => ok(c[0], c[1])).map(c => [c[0], c[1] + dy]);
     n.switches = L.switches.filter(s => ok(s[0], s[1])).map(s => [s[0], s[1] + dy, s[2]]); n.doors = L.doors.filter(d => ok(d[0], d[1])).map(d => d[4] ? [d[0], d[1] + dy, d[2], d[3], d[4]] : [d[0], d[1] + dy, d[2], d[3]]);
     n.judges = L.judges.filter(j => ok(j[0], j[1])).map(j => [j[0], j[1] + dy, j[2], j[3], j[4]]);
     n.lifts = L.lifts.filter(l => ok(l.x, l.y) && l.x + l.w <= w).map(l => Object.assign({}, l, { y: l.y + dy }));
@@ -318,6 +318,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     }
     for (const g of L.gems) { const im = GFXX.shard(); SP(im, g[0] * T + (T - im.width * KS) / 2, g[1] * T + (T - im.height * KS) / 2); }
     for (const c of L.sparks) glyph(c[0], c[1], 'エ', '#E0A800', 6);
+    for (const c of L.keys) glyph(c[0], c[1], '鍵', '#C99A1E');
     for (const c of L.checks) glyph(c[0], c[1], '旗', '#8D97B3');
     glyph(L.start[0], L.start[1], 'ス', '#58B368'); { const im = GFXX.floppy(false); SP(im, L.flag[0] * T + (T - im.width * KS) / 2, L.flag[1] * T - im.height * KS / 2 + 2); }
     for (const h of meta.hints) { ctx.fillStyle = '#FFFFE1'; ctx.strokeStyle = '#000'; ctx.fillRect(h.x * T, 10, 8, 8); ctx.strokeRect(h.x * T + .5, 10.5, 7, 7); }
@@ -350,7 +351,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   const inb = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h;
   function eraseAt(x, y) {
     L.front[y][x] = '.'; L.color[y][x] = 0; L.lock[y][x] = 0;
-    L.ents = L.ents.filter(e => !(e.x === x && e.y === y)); L.gems = L.gems.filter(g => !(g[0] === x && g[1] === y)); L.checks = L.checks.filter(c => !(c[0] === x && c[1] === y)); L.sparks = L.sparks.filter(c => !(c[0] === x && c[1] === y));
+    L.ents = L.ents.filter(e => !(e.x === x && e.y === y)); L.gems = L.gems.filter(g => !(g[0] === x && g[1] === y)); L.checks = L.checks.filter(c => !(c[0] === x && c[1] === y)); L.sparks = L.sparks.filter(c => !(c[0] === x && c[1] === y)); L.keys = L.keys.filter(c => !(c[0] === x && c[1] === y));
     L.judges = L.judges.filter(j => !(j[0] === x && j[1] === y)); L.switches = L.switches.filter(s => !(s[0] === x && s[1] === y)); L.doors = L.doors.filter(d => !(d[4] === 'h' ? (y === d[1] && x >= d[0] && x < d[0] + d[2]) : (d[0] === x && y >= d[1] && y < d[1] + d[2])));
     const n = L.lifts.length; L.lifts = L.lifts.filter(l => !(y === l.y && x >= l.x && x < l.x + l.w)); if (L.lifts.length !== n) { sel = -1; showLift(); }
   }
@@ -366,6 +367,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     const free = L.front[y][x] === '.';
     if (k === 'ent') { if (!free) return; L.ents = L.ents.filter(e => !(e.x === x && e.y === y)); L.ents.push(Object.assign({ type: cur.type, x, y }, cur.opt || {}, (cur.type === 'autofill' && $('#f-afc') && $('#f-afc').value !== '') ? { c: +$('#f-afc').value } : {})); return; }
     if (k === 'gem') { if (free && !L.gems.some(g => g[0] === x && g[1] === y)) { if (L.gems.length >= 5) { msg('かけらは5個までです（ゲームの枠も5個まで）'); return; } L.gems.push([x, y]); } return; }
+    if (k === 'key') { if (free && !L.keys.some(g => g[0] === x && g[1] === y)) L.keys.push([x, y]); return; }
     if (k === 'spark') { if (free && !L.sparks.some(g => g[0] === x && g[1] === y)) L.sparks.push([x, y]); return; }
     if (k === 'check') { if (free && !L.checks.some(c => c[0] === x && c[1] === y)) L.checks.push([x, y]); return; }
     if (k === 'range') {
@@ -619,7 +621,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     addBtn(p2, '<span class="sw" style="background:none;border:1px dashed #7030A0"></span>はんい（2か所をクリック）', { kind: 'range' });
     addBtn(p2, spIcon(blockIm(0)) + 'リンカちゃん', { kind: 'ent', type: 'fake', opt: { c: 0 } });
     addBtn(p2, '<span class="sw" style="background:#4A5470"></span>磁石', { kind: 'magnet' }); addBtn(p2, '<span class="sw" style="background:#FFD600"></span>判定セル', { kind: 'judge' }); addBtn(p2, 'スイッチ', { kind: 'switch' }); addBtn(p2, '扉（たて：ドラッグで高さ）', { kind: 'door' }); addBtn(p2, '扉（よこ：ドラッグで長さ）', { kind: 'doorh' });
-    addBtn(p2, spIcon(GFXX.shard()) + 'データのかけら', { kind: 'gem' }); addBtn(p2, 'エナジーの玉', { kind: 'spark' }); addBtn(p2, 'チェックポイント', { kind: 'check' }); addBtn(p2, 'スタート', { kind: 'start' }); addBtn(p2, spIcon(GFXX.floppy(false)) + 'ゴール（フロッピー）', { kind: 'flag' });
+    addBtn(p2, spIcon(GFXX.shard()) + 'データのかけら', { kind: 'gem' }); addBtn(p2, 'エナジーの玉', { kind: 'spark' }); addBtn(p2, 'カギ（ぜんぶ取るとゴールが開く）', { kind: 'key' }); addBtn(p2, 'チェックポイント', { kind: 'check' }); addBtn(p2, 'スタート', { kind: 'start' }); addBtn(p2, spIcon(GFXX.floppy(false)) + 'ゴール（フロッピー）', { kind: 'flag' });
     TOOLS.forEach(t => { const l = document.createElement('label'); l.innerHTML = '<input type="checkbox" data-t="' + t[0] + '"> ' + t[1]; $('#tools').appendChild(l); });
     COLORS.slice(0, 6).forEach((c, i) => { const o = document.createElement('option'); o.value = i; o.textContent = c[0]; $('#l-col').appendChild(o); });
     THEMES.forEach((t, i) => { const o = document.createElement('option'); o.value = i; o.textContent = t[0]; $('#f-theme').appendChild(o); });
@@ -636,7 +638,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     const m = collectMeta(), th = THEMES[m.theme] || THEMES[0];
     return { id: editingId || nextId(), name: m.name, w: L.w, tools: m.tools, energy: m.energy, regen: m.regen || undefined, pan: m.pan, par: m.par, theme: m.theme, look: m.look, bg: th[1], bg2: th[2],
       hints: m.hints.filter(h => h.text.trim()), front: L.front.map(r => r.join('')), color: L.color.map(r => r.slice()), lock: L.lock.map(r => r.slice()),
-      ents: L.ents.map(e => Object.assign({}, e)), gems: L.gems.map(g => g.slice()), checks: L.checks.map(c => c.slice()), sparks: L.sparks.map(c => c.slice()),
+      ents: L.ents.map(e => Object.assign({}, e)), gems: L.gems.map(g => g.slice()), checks: L.checks.map(c => c.slice()), sparks: L.sparks.map(c => c.slice()), keys: L.keys.map(c => c.slice()),
       switches: L.switches.map(s => s.slice()), doors: L.doors.map(d => d.slice()), judges: L.judges.map(j => j.slice()),
       lifts: L.lifts.map(l => { const o = { x: l.x, y: l.y, w: l.w, dx: l.dx, dy: l.dy, period: l.period, phase: l.phase, col: l.col }; if (l.ctl >= 0) o.ctl = l.ctl; return o; }), start: L.start.slice(), flag: L.flag.slice() };
   }
