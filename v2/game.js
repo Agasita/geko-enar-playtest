@@ -2826,6 +2826,12 @@
     document.body.classList.toggle('s3', s >= 2.7);
   }
   addEventListener('resize', fit); fit();
+  // iPad(Chrome/Safari)は、向きを変えた直後に、画面の大きさが古いまま(resizeが来ない・先に来る)ことがある。
+  // そのままだと、縦向きの並びのまま横長の画面に出て、操作ボタンが画面の下にかくれる。向き変更・戻ってきたとき・visualViewportの変化でも測りなおし、少し遅らせてもう一度測る
+  const refitSoon = () => { fit(); setTimeout(fit, 120); setTimeout(fit, 450); setTimeout(fit, 1200); };
+  addEventListener('orientationchange', refitSoon); addEventListener('pageshow', refitSoon);
+  if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', refitSoon);
 
   // ===== 操作感チューニングパネル: 数値をスライダーでかえて、そのまま あそんで たしかめる =====
   // 値は TU(上の TUNE_DEF がもとの値)。「コピー」で、いまの値をクリップボードに出せる。
