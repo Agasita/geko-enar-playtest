@@ -2815,7 +2815,7 @@
     const wrap = $('#stage'), vw = wrap.clientWidth, vh = wrap.clientHeight, portrait = vw < vh;
     const RH = portrait ? (window.UISKIN ? 62 : 48) : 15, // ドットUIは 文字が 大きいので、縦向きは ボタンを 2だんに ならべる(リボンを 高く)
  LPW = portrait ? 0 : 48, PW = portrait ? 0 : 80; let LW = LPW + W + PW, LH = RH + H;
-    let s = Math.min(vw / LW, vh / (portrait ? RH + H + 90 : LH)); if (s >= 2) s = Math.floor(s); // せいすうばいに、ぴったりいれる
+    let s = Math.min(vw / LW, vh / (portrait ? RH + H + 90 : LH)); if (s >= 2) { const d = Math.max(1, Math.round(window.devicePixelRatio || 1)); s = Math.floor(s * d) / d; } // 画面の1ドットが、実際の画面ピクセルの整数個になるようにする(dpr2のiPadなら0.5きざみ。整数きざみだと、2.8倍が2倍に縮んで小さくなる)
     let ph = 100;
     if (portrait) { ph = Math.max(90, Math.min(300, Math.floor(vh / s) - RH - H)); LH = RH + H + ph; if (LH * s > vh) s = vh / LH; }
     let fd = 1; // ドットUI: 文字の 1ドット(--fd)は 画面の整数ピクセル(小数だと ドットが ばらついて 汚く見える)。ゲームの 1ドットと おなじ(整数ピクセルに まるめる)。画面の大きさ(s)は そのまま(縮めない)
