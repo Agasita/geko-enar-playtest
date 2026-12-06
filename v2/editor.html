@@ -471,6 +471,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     const p = $('#ep'), ok = hasSet(selEnt) && L.ents.includes(selEnt) && cur.kind === 'pick'; p.classList.toggle('on', ok); if (!ok) { buildPar.last = null; return; }
     const nm = (ENTS.find(q => q[0] === selEnt.type) || [0, selEnt.type === 'fake' ? 'リンカちゃん' : ''])[1], rg = isRg(selEnt); $('#ep-rg').style.display = rg ? '' : 'none';
     if (buildPar.last !== selEnt) { buildPar.last = selEnt; buildPar(); }
+    placePanel(p, selEnt.y, selEnt.y + 1);
     if (!rg) { $('#ep-t').textContent = '選んだ敵：' + nm; $('#ep-hint').textContent = selEnt.type === 'fake' ? 'まねする ブロックを、マスをタップ、または 紫の枠をドラッグして 選びます。枠は、下の数字でも 動かせます（数字を からにすると、まねを やめます）。' : '点線で出ているのが、この敵が動く・ねらうはんいです。数を変えると、画面の点線も変わります。'; return; }
     const rs = rangesOf(selEnt);
     $('#ep-t').textContent = '選んだ敵：' + nm + '（はんい ' + rs.length + 'か所。いま ' + (selR + 1) + '番め）';
@@ -528,9 +529,15 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   const up = () => { down = null; last = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); } if ((e.key === 'Delete' || e.key === 'Backspace') && sel >= 0 && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { L.lifts.splice(sel, 1); sel = -1; showLift(); draw(); } });
 
+  // ---- パネルが 選んだものを かくさない よう、下に あるものは パネルを 上に出す ----
+  function placePanel(p, y0, y1) {
+    const r = cv.getBoundingClientRect(), s = r.width / cv.width, mid = (r.top + (y0 + y1) / 2 * T * s);
+    const top = mid > innerHeight / 2; p.style.top = top ? '8px' : 'auto'; p.style.bottom = top ? 'auto' : '8px';
+  }
   // ---- リフトのパネル ----
   function showLift() {
     const p = $('#lp'), l = L.lifts[sel]; p.classList.toggle('on', !!l && (cur.kind === 'pick' || cur.kind === 'lift')); if (!l) return;
+    placePanel(p, Math.min(l.y, l.y + l.dy), Math.max(l.y, l.y + l.dy) + 1);
     $('#l-col').value = l.col; $('#l-w').value = l.w; $('#l-dir').value = l.dy && !l.dx ? 'v' : 'h'; $('#l-amt').value = l.dy && !l.dx ? l.dy : l.dx; $('#l-period').value = l.period; $('#l-phase').value = String(l.phase); $('#l-ctl').value = String(l.ctl === undefined ? -1 : l.ctl);
   }
   function liftEdit() {
