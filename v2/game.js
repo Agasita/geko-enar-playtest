@@ -2818,9 +2818,8 @@
     if (!document.body.classList.contains('tuning')) {
       wrap.style.width = wrap.style.height = wrap.style.right = wrap.style.bottom = ''; // いったん自然な大きさにもどして測る
       if (Math.abs(wrap.clientWidth - innerWidth) > 3 || Math.abs(wrap.clientHeight - innerHeight) > 3) {
-        const land = (screen.orientation && screen.orientation.type) ? /landscape/.test(screen.orientation.type) : (typeof window.orientation === 'number' ? Math.abs(window.orientation) === 90 : innerWidth > innerHeight);
-        const lo = Math.max(screen.width, screen.height), sh = Math.min(screen.width, screen.height), tw = land ? lo : sh;
-        wrap.style.right = wrap.style.bottom = 'auto'; wrap.style.width = tw + 'px'; wrap.style.height = innerHeight + 'px'; forced = true;
+        // 配置が古いとき、その幅より外は描かれない(切れる)。なので幅も高さも、いま見えているウィンドウの大きさ(innerWidth x innerHeight)にそろえる(小さくなるが、ぜんぶ見えて遊べる)
+        wrap.style.right = wrap.style.bottom = 'auto'; wrap.style.width = innerWidth + 'px'; wrap.style.height = innerHeight + 'px'; forced = true;
         if (!fitStaleSince) fitStaleSince = Date.now();
       } else fitStaleSince = 0;
     }
@@ -2845,7 +2844,7 @@
   // iPad(Chrome/Safari)は、向きを変えた直後に、画面の大きさが古いまま(resizeが来ない・先に来る)ことがある。
   // そのままだと、縦向きの並びのまま横長の画面に出て、操作ボタンが画面の下にかくれる。向き変更・戻ってきたとき・visualViewportの変化でも測りなおし、少し遅らせてもう一度測る
   // iPad Chromeでは、向きを変えたあと、ページの配置(layout viewport)だけ古いまま(例: 縦向きの820x1042)で、ウィンドウの高さ(innerHeight)だけ新しくなることがある。
-  // fit() が、要素の大きさとウィンドウの大きさのずれを見つけたら、画面の向きと screen の長辺/短辺から本当の幅を出して #stage の大きさをpxで直接決める。
+  // fit() が、要素の大きさとウィンドウの大きさのずれを見つけたら、#stage を、いま見えているウィンドウの大きさ(innerWidth x innerHeight)にpxで決める(古い配置の幅より外は描かれず切れるため)。
   // タイトルなど(プレイ中・編集中以外)で数秒たってもずれたままなら、読み込み直す(読み込み直せば直ることは確認済み)
   function kick() {
     if (document.body.classList.contains('tuning') || !fitStaleSince) return;
@@ -2854,6 +2853,7 @@
     }
   }
   const refitSoon = () => { fit(); kick(); setTimeout(() => { fit(); kick(); }, 120); setTimeout(() => { fit(); kick(); }, 450); setTimeout(() => { fit(); kick(); }, 1200); setTimeout(() => { fit(); kick(); }, 2500); };
+  addEventListener('pointerdown', () => { if (fitStaleSince) fit(); }, { passive: true }); // 古い配置のままのとき、触るたびに測りなおす(ブラウザが配置を直していることがある)
   addEventListener('orientationchange', refitSoon); addEventListener('pageshow', refitSoon);
   if (window.visualViewport) visualViewport.addEventListener('resize', () => { fit(); kick(); });
   addEventListener('resize', () => { setTimeout(kick, 200); });
