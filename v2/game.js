@@ -247,7 +247,7 @@
     G.enemies = lv.ents.map((e, k) => makeEnemy(e, k)); G.fakes = G.enemies.filter(e => e.type === 'fake');
     G.lifts = (lv.lifts || []).map(l => makeLift(l)); G.crumb = {}; G.mgs = []; G.under = {};
     G.switches = (lv.switches || []).map(s => ({ x: s[0], y: s[1], id: s[2] || 0, on: false }));
-    G.doors = (lv.doors || []).map(d => ({ x: d[0], y: d[1], h: d[2], id: d[3] || 0, open: false, anim: 0, latched: false }));
+    G.doors = (lv.doors || []).map(d => ({ x: d[0], y: d[1], w: d[4] === 'h' ? d[2] : 1, h: d[4] === 'h' ? 1 : d[2], hz: d[4] === 'h', id: d[3] || 0, open: false, anim: 0, latched: false }));
     G.judges = (lv.judges || []).map(j => ({ x: j[0], y: j[1], type: j[2], color: j[3] || 0, id: j[4] || 0, on: false })); G.idOn = {};
     G.pick = [];
     lv.gems.forEach((g, k) => G.pick.push({ type: 'gem', x: g[0] * T + 4, y: g[1] * T + 4, w: 8, h: 8, k, got: false }));
@@ -322,7 +322,7 @@
   function blockVisible(tx, ty) { if (G.front[ty][tx] === TL.MAGNET) return !(G.hideRow.has(ty) || G.hideCol.has(tx)); if (G.lock[ty][tx]) return true; if (G.hideRow.has(ty) || G.hideCol.has(tx)) return false; return G.filter === null || G.col[ty][tx] === G.filter; }
   function solidCell(tx, ty) {
     if (tx < 0 || tx >= G.level.w || ty < 0) return true; if (ty >= G.level.h) return false;
-    if (G.doors) for (const d of G.doors) if (!d.open && tx === d.x && ty >= d.y && ty < d.y + d.h) return true;
+    if (G.doors) for (const d of G.doors) if (!d.open && tx >= d.x && tx < d.x + d.w && ty >= d.y && ty < d.y + d.h) return true;
     if (G.mgs) for (const m of G.mgs) for (const c of m.cells) if (tx === c[0] + m.dx && ty === c[1] + m.dy) return true;
     if (G.fakes) for (const f of G.fakes) if (!f.hidden && !f.empty && !f.magOn && !f.crkOn && !f.rlOn && tx === f.gx && ty === f.gy) return true; // リンカちゃんは かべ
     const t = G.front[ty][tx]; if (isWallT(t)) return true;
@@ -891,7 +891,7 @@
   // てきが つくる/うごかす ブロックは、結合リフトの レール(通り道)には おけない(わりこまれて リフトが とまりつづけないように)。プレイヤーの へんしゅうは そのまま(わりこませて あそべる)
   const inCmbRail = (tx, ty) => G.lifts.some(L => L.cmb && !L.cargo && tx >= L.rail.x0 && tx <= L.rail.x1 && ty >= L.rail.y0 && ty <= L.rail.y1);
   function cellBlocked(tx, ty) { // ひと・てき・リフトのみちとかさなるマスには、ブロックをおけない
-    if (G.doors && G.doors.some(d => tx === d.x && ty >= d.y && ty < d.y + d.h)) return true;
+    if (G.doors && G.doors.some(d => tx >= d.x && tx < d.x + d.w && ty >= d.y && ty < d.y + d.h)) return true;
     for (const r of actorRects()) if (overlap(tx * T, ty * T, T, T, r.x, r.y, r.w, r.h)) return true;
     return false;
   }
@@ -992,7 +992,7 @@
       const rr = { x0: L.rail.x0, y0: L.rail.y0, x1: L.rail.x1, y1: L.rail.y1 };
       for (const [x, y] of cmbCells(L.cmb)) {
         if (G.front[y][x] !== 0) return fail('レールの上に ブロックが あります。ほどくと かさなるので、ほどけません', { rects: [rr] });
-        if (G.doors && G.doors.some(d => x === d.x && y >= d.y && y < d.y + d.h)) return fail('レールの上に 扉が あります', { rects: [rr] });
+        if (G.doors && G.doors.some(d => x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h)) return fail('レールの上に 扉が あります', { rects: [rr] });
         if (!p.dead && overlap(x * T, y * T, T, T, p.x, p.y, p.w, p.h)) return fail('エナーが レールの中に います。ほどくと かさなるので、ほどけません', { rects: [rr] });
         for (const e of G.enemies) if (!e.dead && !(e.type === 'fake' && (e.magOn || e.crkOn || e.rlOn)) && overlap(x * T, y * T, T, T, e.x, e.y, e.w, e.h)) return fail('敵が レールの中に います。ほどくと かさなるので、ほどけません', { rects: [rr] });
         for (const M of G.lifts) if (M !== L && liftOn(M) && overlap(x * T, y * T, T, T, M.x, M.y, M.w, M.h)) return fail('ほかの リフトが レールの中に います', { rects: [rr] });
@@ -1491,7 +1491,7 @@
       let own = 0;
       for (let d = 1; ; d++) {
         const tx = x + dx * d, ty = y + dy * d; if (!inb(tx, ty)) break;
-        if (G.doors.some(q => !q.open && tx === q.x && ty >= q.y && ty < q.y + q.h)) break;
+        if (G.doors.some(q => !q.open && tx >= q.x && tx < q.x + q.w && ty >= q.y && ty < q.y + q.h)) break;
         if (set.has(mk(tx, ty))) { own++; continue; } // かたまりの なかまは とびこえる
         const t = G.front[ty][tx]; if (t === 0) continue;
         if (isGhost(tx, ty)) continue; // フィルターで うすくなった ブロックは、すりぬけられる
@@ -1506,7 +1506,7 @@
     for (const [x, y] of cells) {
       const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) return false;
       if (!set.has(mk(nx, ny)) && G.front[ny][nx] !== 0 && !isGhost(nx, ny)) return false;
-      if (G.doors.some(q => !q.open && nx === q.x && ny >= q.y && ny < q.y + q.h)) return false;
+      if (G.doors.some(q => !q.open && nx >= q.x && nx < q.x + q.w && ny >= q.y && ny < q.y + q.h)) return false;
       for (const r of actorRects()) if (overlap(nx * T, ny * T, T, T, r.x, r.y, r.w, r.h)) return false;
     }
     return true;
@@ -1605,7 +1605,7 @@
     for (const d of G.doors) {
       const mine = G.judges.filter(j => j.id === d.id), cond = mine.length > 0 && mine.every(j => j.on), want = d.latched || cond;
       if (!want && d.open) { // とびらがしまる: ひと・てきが、とびらの中にいたら、しまらない(はさまない)
-        const inside = actorRects().some(r => overlap(d.x * T, d.y * T, T, d.h * T, r.x, r.y, r.w, r.h));
+        const inside = actorRects().some(r => overlap(d.x * T, d.y * T, d.w * T, d.h * T, r.x, r.y, r.w, r.h));
         if (!inside) d.open = false;
       } else if (want && !d.open) d.open = true;
       d.anim = Math.max(0, Math.min(1, d.anim + (d.open ? dt * 2 : -dt * 2)));
@@ -1711,11 +1711,15 @@
     ctx.globalAlpha = 1;
   }
   const SW_COL = ['#C00000', '#2E75B6', '#217346', '#C99A1E'];
-  function drawSwitch(s, cx, cy) {
-    const x = s.x * T - cx, y = s.y * T - cy, c = SW_COL[s.id % 4];
-    ctx.fillStyle = '#595959'; ctx.fillRect(x + 2, y + 12, 12, 4);
-    ctx.fillStyle = c; ctx.fillRect(x + 3, y + (s.on ? 13 : 10), 10, s.on ? 2 : 3);
-    ctx.fillStyle = 'rgba(255,255,255,.6)'; if (!s.on) ctx.fillRect(x + 4, y + 10, 8, 1);
+  function drawSwitch(s, cx, cy) { // ゆかの 押しボタン: ふちどりの ある だいざと、いろの ドーム(ONで へこむ)
+    const x = s.x * T - cx, y = s.y * T - cy, c = SW_COL[s.id % 4], on = s.on;
+    ctx.fillStyle = '#1F2A44'; ctx.fillRect(x + 1, y + 11, 14, 5);
+    ctx.fillStyle = '#5A6074'; ctx.fillRect(x + 2, y + 12, 12, 3); ctx.fillStyle = '#8D97B3'; ctx.fillRect(x + 2, y + 12, 12, 1); ctx.fillStyle = '#2B3350'; ctx.fillRect(x + 2, y + 15 - 1, 12, 1);
+    const by = on ? 10 : 7, bh = on ? 2 : 5;
+    ctx.fillStyle = '#1F2A44'; ctx.fillRect(x + 3, y + by - 1, 10, bh + 2);
+    ctx.fillStyle = c; ctx.fillRect(x + 4, y + by, 8, bh);
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x + 5, y + by, 5, 1); if (!on) ctx.fillRect(x + 5, y + by + 1, 1, 1);
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 4, y + by + bh - 1, 8, 1);
   }
 
   // はんていセルのわく(ブロックのうえに かさねる): しゅるいごとの いろの、ふとめの てんせん。ON=うすく いろをぬり、チェック
@@ -1733,14 +1737,24 @@
       if (j.on) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(x + T - 8, y + T - 9, 7, 7); ctx.fillStyle = '#217346'; ctx.fillRect(x + T - 7, y + T - 6, 2, 2); ctx.fillRect(x + T - 6, y + T - 5, 2, 2); ctx.fillRect(x + T - 5, y + T - 4, 2, 2); ctx.fillRect(x + T - 4, y + T - 5, 2, 2); ctx.fillRect(x + T - 3, y + T - 7, 2, 3); }
     }
   }
+  // とびら: はがねいろの シャッター。はしに いろの キャップ、まんなかに ばんごうの プレート。あくと ちぢんで きえる(たて=うえへ / よこ=ひだりへ)
   function drawDoors(cx, cy) {
     for (const d of G.doors) {
-      const c = SW_COL[d.id % 4], x = d.x * T - cx, y = d.y * T - cy, h = d.h * T, a = 1 - d.anim;
-      if (a <= 0.02) { ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(x + 7, y, 2, h); continue; }
-      ctx.globalAlpha = Math.max(.15, a); const hh = Math.round(h * Math.max(.1, a));
-      ctx.fillStyle = '#3B3F4D'; ctx.fillRect(x + 2, y, 12, hh); ctx.fillStyle = c; ctx.fillRect(x + 2, y, 12, 3); ctx.fillRect(x + 2, y + hh - 3, 12, 3);
-      ctx.fillStyle = '#5A6074'; for (let yy = y + 6; yy < y + hh - 4; yy += 6) ctx.fillRect(x + 4, yy, 8, 2);
-      ctx.fillStyle = c; ctx.fillRect(x + 4, y + (hh >> 1) - 4, 8, 8); text(idNum(d.id), x + 7, y + (hh >> 1) - 2, '#FFFFFF'); ctx.globalAlpha = 1;
+      const c = SW_COL[d.id % 4], x = d.x * T - cx, y = d.y * T - cy, W = d.w * T, H = d.h * T, a = 1 - d.anim, hz = d.hz;
+      if (a <= 0.02) { ctx.fillStyle = 'rgba(0,0,0,.12)'; if (hz) ctx.fillRect(x, y + 7, W, 2); else ctx.fillRect(x + 7, y, 2, H); continue; }
+      ctx.globalAlpha = Math.max(.15, a);
+      const L = Math.round((hz ? W : H) * Math.max(.1, a)); // ながさ(あくと ちぢむ)
+      const bx = x + (hz ? 0 : 2), by = y + (hz ? 2 : 0), bw = hz ? L : 12, bh = hz ? 12 : L;
+      ctx.fillStyle = '#1F2A44'; ctx.fillRect(bx, by, bw, bh);                               // ふち
+      ctx.fillStyle = '#5A6074'; ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);               // からだ
+      ctx.fillStyle = '#8D97B3'; ctx.fillRect(bx + 1, by + 1, hz ? bw - 2 : 1, hz ? 1 : bh - 2); // ハイライト(ひだり/うえ)
+      ctx.fillStyle = '#3F4660'; ctx.fillRect(hz ? bx + 1 : bx + bw - 2, hz ? by + bh - 2 : by + 1, hz ? bw - 2 : 1, hz ? 1 : bh - 2); // かげ(みぎ/した)
+      ctx.fillStyle = '#3F4660'; // スラット(すじ)
+      if (hz) { for (let xx = bx + 6; xx < bx + bw - 5; xx += 5) ctx.fillRect(xx, by + 3, 1, bh - 6); } else { for (let yy = by + 6; yy < by + bh - 5; yy += 5) ctx.fillRect(bx + 3, yy, bw - 6, 1); }
+      ctx.fillStyle = c; if (hz) { ctx.fillRect(bx + 1, by + 1, 3, bh - 2); ctx.fillRect(bx + bw - 4, by + 1, 3, bh - 2); } else { ctx.fillRect(bx + 1, by + 1, bw - 2, 3); ctx.fillRect(bx + 1, by + bh - 4, bw - 2, 3); } // いろの キャップ
+      const mx = hz ? bx + (bw >> 1) : bx + 6, my = hz ? by + 6 : by + (bh >> 1); // ばんごうプレート
+      if ((hz ? bw : bh) >= 14) { ctx.fillStyle = '#1F2A44'; ctx.fillRect(mx - 5, my - 5, 10, 10); ctx.fillStyle = c; ctx.fillRect(mx - 4, my - 4, 8, 8); ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(mx - 4, my - 4, 8, 1); text(idNum(d.id), mx - 1, my - 3, '#FFFFFF'); }
+      ctx.globalAlpha = 1;
     }
   }
   function drawTile(t, x, y, tx, ty) {
@@ -2632,7 +2646,7 @@
     items.push([tileSample(() => { const s = G.judges; G.judges = [{ x: 0, y: 0, type: 'empty', color: 0, id: 0, on: false }]; try { drawJudges(0, 0); } finally { G.judges = s; } }), '空きセル', 'このマスに実体のあるものもエナーもいなければON。フィルターで薄くなったブロックは空き扱い']);
     items.push([tileSample(() => { const s = G.judges; G.judges = [{ x: 0, y: 0, type: 'color', color: 3, id: 0, on: false }]; try { drawJudges(0, 0); } finally { G.judges = s; } }), '色セル', '指定色のブロックがあるとON。いろコピーで色をつけたガラスも対象']);
     items.push([tileSample(() => drawSwitch({ x: 0, y: 0, id: 0, on: false }, 0, 0)), 'スイッチ', '磁石が重なるとONになり、そのまま維持。同じ色の扉が開く']);
-    items.push([tileSample(() => { const save = G.doors; G.doors = [{ x: 0, y: 0, h: 1, id: 0, open: false, anim: 0 }]; try { drawDoors(0, 0); } finally { G.doors = save; } }), '扉', '対応するスイッチや判定セルで開く。閉じている間は通れず、ブロックも置けない']);
+    items.push([tileSample(() => { const save = G.doors; G.doors = [{ x: 0, y: 0, w: 1, h: 1, id: 0, open: false, anim: 0 }]; try { drawDoors(0, 0); } finally { G.doors = save; } }), '扉', '対応するスイッチや判定セルで開く。たて扉・よこ扉がある。閉じている間は通れず、ブロックも置けない']);
     items.push(['h', '仕掛け・カギ']);
     items.push([tileSample(() => { const save = G.lifts; G.lifts = [{ x: 0, y: 0, w: 16, h: 16, vert: true }]; try { drawLifts(0, 0); } finally { G.lifts = save; } }), 'リフト', '決まった道を往復する足場。乗ると運ばれる。リフトは編集で動かせないけれど、ブロックにぶつかると止まり、ブロックがなくなるとまた動く。もろいブロック（ひびわれ・黄色）はおし潰して進み、編集で動かせるブロックは押して運ぶ（守ったブロックなど動かせないものには止まる）。リフトのいるマスにはブロックを置けない。色の性質やフィルターが効き、ガラス製は「いろコピー」が使える']);
     items.push([tileSample(() => { drawBlock(TL.STONE, 0, 0, 0, true, true, undefined, 0); if (SOLID) drawLock(0, 0); else { ctx.fillStyle = '#1F2A44'; ctx.fillRect(9, 1, 6, 7); icon(LOCK, 10, 2, '#F5C842'); } }), 'カギ（保護）', '保護されたブロック。編集やフィルターが効かず、寄せるときの仕切りになる。「まもりをはずす」で解除できる']);
@@ -2724,7 +2738,7 @@
     for (const c of G.checks) if (!c.gone && ins(c.x, c.y, T, T, 2)) return r('check', c.x, c.y, T, T);
     for (const l of G.lifts) if (ins(l.x, l.y, l.w, l.h, 2)) return r('lift', l.x, l.y, l.w, l.h);
     for (const s of G.switches) if (tx === s.x && ty === s.y) return r('switch', s.x * T, s.y * T, T, T);
-    for (const d of G.doors) if (tx === d.x && ty >= d.y && ty < d.y + d.h) return r('door', d.x * T, d.y * T, T, d.h * T);
+    for (const d of G.doors) if (tx >= d.x && tx < d.x + d.w && ty >= d.y && ty < d.y + d.h) return r('door', d.x * T, d.y * T, d.w * T, d.h * T);
     for (const j of G.judges) if (tx === j.x && ty === j.y) return r('judge_' + j.type, j.x * T, j.y * T, T, T);
     const t = tileAt(tx, ty), rc = [tx * T, ty * T, T, T];
     if (tx < 0 || tx >= G.level.w || ty < 0 || ty >= G.level.h || t === TL.EMPTY) return null;

@@ -239,7 +239,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     const ok = (x, y) => x >= 0 && x < w && y + dy >= 0;
     n.ents = L.ents.filter(e => ok(e.x, e.y)).map(e => Object.assign({}, e, { y: e.y + dy }, e.ranges ? { ranges: e.ranges.map(r => [r[0], r[1] + dy, r[2], r[3] + dy]) } : {})); n.gems = L.gems.filter(g => ok(g[0], g[1])).map(g => [g[0], g[1] + dy]);
     n.checks = L.checks.filter(c => ok(c[0], c[1])).map(c => [c[0], c[1] + dy]); n.sparks = L.sparks.filter(c => ok(c[0], c[1])).map(c => [c[0], c[1] + dy]);
-    n.switches = L.switches.filter(s => ok(s[0], s[1])).map(s => [s[0], s[1] + dy, s[2]]); n.doors = L.doors.filter(d => ok(d[0], d[1])).map(d => [d[0], d[1] + dy, d[2], d[3]]);
+    n.switches = L.switches.filter(s => ok(s[0], s[1])).map(s => [s[0], s[1] + dy, s[2]]); n.doors = L.doors.filter(d => ok(d[0], d[1])).map(d => d[4] ? [d[0], d[1] + dy, d[2], d[3], d[4]] : [d[0], d[1] + dy, d[2], d[3]]);
     n.judges = L.judges.filter(j => ok(j[0], j[1])).map(j => [j[0], j[1] + dy, j[2], j[3], j[4]]);
     n.lifts = L.lifts.filter(l => ok(l.x, l.y) && l.x + l.w <= w).map(l => Object.assign({}, l, { y: l.y + dy }));
     n.start = ok(L.start[0], L.start[1]) ? [L.start[0], L.start[1] + dy] : [2, h - 3]; n.flag = ok(L.flag[0], L.flag[1]) && L.flag[1] + dy >= 1 ? [L.flag[0], L.flag[1] + dy] : [w - 4, h - 3];
@@ -268,7 +268,10 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
       else if (c === 'c') { SP(crackIm(), px, py); }
     }
     ctx.fillStyle = '#595959'; ctx.font = '9px sans-serif'; ctx.textAlign = 'left'; for (let x = 0; x < L.w; x += 5) ctx.fillText(x, x * T + 2, 9);
-    L.doors.forEach(d => { const c = IDCOL[d[3] % 4]; ctx.fillStyle = '#3B3F4D'; ctx.fillRect(d[0] * T + 3, d[1] * T, T - 6, d[2] * T); ctx.fillStyle = c; ctx.fillRect(d[0] * T + 3, d[1] * T, T - 6, 3); ctx.fillRect(d[0] * T + 3, (d[1] + d[2]) * T - 3, T - 6, 3); ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(d[3] + 1, d[0] * T + T / 2, d[1] * T + T / 2 + 4); });
+    L.doors.forEach(d => { const c = IDCOL[d[3] % 4], hz = d[4] === 'h', x = d[0] * T, y = d[1] * T, W = hz ? d[2] * T : T, H = hz ? T : d[2] * T, bx = x + (hz ? 0 : 2), by = y + (hz ? 2 : 0), bw = hz ? W : 12, bh = hz ? 12 : H;
+      ctx.fillStyle = '#1F2A44'; ctx.fillRect(bx, by, bw, bh); ctx.fillStyle = '#5A6074'; ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2); ctx.fillStyle = c;
+      if (hz) { ctx.fillRect(bx + 1, by + 1, 3, bh - 2); ctx.fillRect(bx + bw - 4, by + 1, 3, bh - 2); } else { ctx.fillRect(bx + 1, by + 1, bw - 2, 3); ctx.fillRect(bx + 1, by + bh - 4, bw - 2, 3); }
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(d[3] + 1, hz ? x + W / 2 : x + T / 2, hz ? y + T / 2 + 4 : y + H / 2 + 4); });
     L.switches.forEach(s => { ctx.fillStyle = '#595959'; ctx.fillRect(s[0] * T + 2, s[1] * T + T - 5, T - 4, 5); ctx.fillStyle = IDCOL[s[2] % 4]; ctx.fillRect(s[0] * T + 3, s[1] * T + T - 9, T - 6, 4); ctx.fillStyle = '#262626'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(s[2], s[0] * T + T / 2, s[1] * T + T - 11); });
     L.judges.forEach(j => { const x = j[0] * T, y = j[1] * T, c = j[2] === 'color' ? COLORS[j[3]][1] : (j[2] === 'exist' ? '#8A4FD0' : '#4D4D4D');
       ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x + T, y); ctx.lineTo(x + T - 11, y); ctx.lineTo(x + T, y + 11); ctx.fill();
@@ -348,7 +351,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   function eraseAt(x, y) {
     L.front[y][x] = '.'; L.color[y][x] = 0; L.lock[y][x] = 0;
     L.ents = L.ents.filter(e => !(e.x === x && e.y === y)); L.gems = L.gems.filter(g => !(g[0] === x && g[1] === y)); L.checks = L.checks.filter(c => !(c[0] === x && c[1] === y)); L.sparks = L.sparks.filter(c => !(c[0] === x && c[1] === y));
-    L.judges = L.judges.filter(j => !(j[0] === x && j[1] === y)); L.switches = L.switches.filter(s => !(s[0] === x && s[1] === y)); L.doors = L.doors.filter(d => !(d[0] === x && y >= d[1] && y < d[1] + d[2]));
+    L.judges = L.judges.filter(j => !(j[0] === x && j[1] === y)); L.switches = L.switches.filter(s => !(s[0] === x && s[1] === y)); L.doors = L.doors.filter(d => !(d[4] === 'h' ? (y === d[1] && x >= d[0] && x < d[0] + d[2]) : (d[0] === x && y >= d[1] && y < d[1] + d[2])));
     const n = L.lifts.length; L.lifts = L.lifts.filter(l => !(y === l.y && x >= l.x && x < l.x + l.w)); if (L.lifts.length !== n) { sel = -1; showLift(); }
   }
   function apply(x, y) {
@@ -514,12 +517,13 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
       down = { what: 'none' };
       draw(); return;
     }
-    if (cur.kind === 'door') { if (!inb(c[0], c[1])) return; const id = +$('#f-id').value || 0; L.doors.push([c[0], c[1], 3, id]); down = { what: 'door', x: c[0], y0: c[1], d: L.doors[L.doors.length - 1] }; draw(); return; }
+    if (cur.kind === 'door' || cur.kind === 'doorh') { if (!inb(c[0], c[1])) return; const id = +$('#f-id').value || 0; L.doors.push(cur.kind === 'doorh' ? [c[0], c[1], 3, id, 'h'] : [c[0], c[1], 3, id]); down = { what: 'door', x: c[0], y0: c[1], d: L.doors[L.doors.length - 1] }; draw(); return; }
     down = { what: 'paint' }; last = c; apply(c[0], c[1]); draw();
   });
   cv.addEventListener('pointermove', (e) => {
     const c = cellOf(e); $('#cursor').textContent = inb(c[0], c[1]) ? '(' + c[0] + ', ' + c[1] + ')' : '';
     if (!down) return;
+    if (down.what === 'door' && down.d[4] === 'h') { const x0 = Math.min(down.x, c[0]), x1 = Math.max(down.x, c[0]); down.d[0] = Math.max(0, x0); down.d[2] = Math.max(1, Math.min(L.w, x1) - down.d[0] + 1); draw(); return; }
     if (down.what === 'door') { const y0 = Math.min(down.y0, c[1]), y1 = Math.max(down.y0, c[1]); down.d[1] = Math.max(0, y0); down.d[2] = Math.max(1, Math.min(L.h, y1) - down.d[1] + 1); draw(); return; }
     if (down.what === 'paint') { if (!last || c[0] !== last[0] || c[1] !== last[1]) { if (cur.kind === 'start' || cur.kind === 'flag' || cur.kind === 'range') apply(c[0], c[1]); else line(last || c, c); last = c; draw(); } }
     else if (down.what === 'lk') { if (inb(c[0], c[1]) && selEnt && (selEnt.rx !== c[0] || selEnt.ry !== c[1]) && !linkaAt(c[0], c[1], selEnt)) { selEnt.rx = c[0]; selEnt.ry = c[1]; buildPar.last = null; showEnt(); draw(); } }
@@ -614,7 +618,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     pickBtn = addBtn(p2, '<span class="sw" style="background:none;border:2px solid #7030A0"></span>選択', { kind: 'pick' });
     addBtn(p2, '<span class="sw" style="background:none;border:1px dashed #7030A0"></span>はんい（2か所をクリック）', { kind: 'range' });
     addBtn(p2, spIcon(blockIm(0)) + 'リンカちゃん', { kind: 'ent', type: 'fake', opt: { c: 0 } });
-    addBtn(p2, '<span class="sw" style="background:#4A5470"></span>磁石', { kind: 'magnet' }); addBtn(p2, '<span class="sw" style="background:#FFD600"></span>判定セル', { kind: 'judge' }); addBtn(p2, 'スイッチ', { kind: 'switch' }); addBtn(p2, '扉（ドラッグで高さ）', { kind: 'door' });
+    addBtn(p2, '<span class="sw" style="background:#4A5470"></span>磁石', { kind: 'magnet' }); addBtn(p2, '<span class="sw" style="background:#FFD600"></span>判定セル', { kind: 'judge' }); addBtn(p2, 'スイッチ', { kind: 'switch' }); addBtn(p2, '扉（たて：ドラッグで高さ）', { kind: 'door' }); addBtn(p2, '扉（よこ：ドラッグで長さ）', { kind: 'doorh' });
     addBtn(p2, spIcon(GFXX.shard()) + 'データのかけら', { kind: 'gem' }); addBtn(p2, 'エナジーの玉', { kind: 'spark' }); addBtn(p2, 'チェックポイント', { kind: 'check' }); addBtn(p2, 'スタート', { kind: 'start' }); addBtn(p2, spIcon(GFXX.floppy(false)) + 'ゴール（フロッピー）', { kind: 'flag' });
     TOOLS.forEach(t => { const l = document.createElement('label'); l.innerHTML = '<input type="checkbox" data-t="' + t[0] + '"> ' + t[1]; $('#tools').appendChild(l); });
     COLORS.slice(0, 6).forEach((c, i) => { const o = document.createElement('option'); o.value = i; o.textContent = c[0]; $('#l-col').appendChild(o); });
