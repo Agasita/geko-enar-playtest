@@ -9,7 +9,7 @@
 | `v2/index.html` | ゲーム本体のページ。スクリプトの読み込み順は、ページ内の一覧のとおり（`sprites` → `base_tile` → `levels` → `gfx_*` → `music` → `game`） |
 | `v2/game.js` | ゲームのほぼすべて（状態 `G`、編集のどうぐ、敵、磁石、描画）。1つの大きな関数の中に入っている |
 | `v2/base_tile.js` | ワールドの「きじゅんブロック」の絵と、ワールドの見た目（`lookOf` / `LOOK_NAMES`） |
-| `v2/levels.js` | ふつうのステージ（ワールド1〜14）。`make()` で作る。`levels_pz.js` / `levels_uc.js` / `levels_th.js` は、デバッグ用のステージ集（`?pz=1` / `?uc=1` / `?th=1`。th は考えて解くパズルの試作、docs/thought_puzzles_stages.md） |
+| `v2/levels.js` | ふつうのステージ（ワールド1〜14）。`make()` で作る。`levels_pz.js` / `levels_uc.js` / `levels_th.js` / `levels_ky.js`（カギのテスト4面、`?ky=1`）は、デバッグ用のステージ集（`?pz=1` / `?uc=1` / `?th=1`。th は考えて解くパズルの試作、docs/thought_puzzles_stages.md） |
 | `v2/gfx_snes.js` `gfx_excel.js` `gfx_enar32.js` `gfx_mine.js` | 見た目（テーマ）。`gfx_excel` が標準。`gfx_mine` は「自作の絵」（`?mine=1`）のとき、絵をさしかえる |
 | `v2/editor.html` | ステージ作成ページ（ゲームとは別の1ファイル）。保存は `localStorage`（`geko-enar-v2-custom`） |
 | `scripts/stage_bot.js` | ステージが本当にクリアできるか、自動で探すボット（使い方は、ファイルの先頭に書いてある） |
