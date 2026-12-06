@@ -2812,8 +2812,7 @@
   // ===== 拡大ひょうじ(整数倍) =====
   // ウィンドウ全からだ(リボン・シート・ペイン)を、がめんにあわせて拡大する。シートは、いつも320×180(マス目の世界)。
   function fit() {
-    const wrap = $('#stage'), vv = window.visualViewport, // 向きを変えた直後は、要素の大きさ(clientWidth)が古いままのことがある。ウィンドウの大きさ(innerWidth/Height)を優先する
-      vw = window.innerWidth || wrap.clientWidth, vh = window.innerHeight || wrap.clientHeight, portrait = vw < vh;
+    const wrap = $('#stage'), vv = window.visualViewport,       vw = wrap.clientWidth, vh = wrap.clientHeight, portrait = vw < vh;
     const RH = portrait ? (window.UISKIN ? 62 : 48) : 15, // ドットUIは 文字が 大きいので、縦向きは ボタンを 2だんに ならべる(リボンを 高く)
  LPW = portrait ? 0 : 48, PW = portrait ? 0 : 80; let LW = LPW + W + PW, LH = RH + H;
     let s = Math.min(vw / LW, vh / (portrait ? RH + H + 90 : LH)); if (s >= 2) { const d = Math.max(1, Math.round(window.devicePixelRatio || 1)); s = Math.floor(s * d) / d; } // 画面の1ドットが、実際の画面ピクセルの整数個になるようにする(dpr2のiPadなら0.5きざみ。整数きざみだと、2.8倍が2倍に縮んで小さくなる)
@@ -2833,9 +2832,25 @@
   addEventListener('resize', fit); fit();
   // iPad(Chrome/Safari)は、向きを変えた直後に、画面の大きさが古いまま(resizeが来ない・先に来る)ことがある。
   // そのままだと、縦向きの並びのまま横長の画面に出て、操作ボタンが画面の下にかくれる。向き変更・戻ってきたとき・visualViewportの変化でも測りなおし、少し遅らせてもう一度測る
-  const refitSoon = () => { fit(); setTimeout(fit, 120); setTimeout(fit, 450); setTimeout(fit, 1200); };
+  // iPad Chromeでは、向きを変えたあと、ページの配置(layout viewport)だけ古いまま(例: 820x1042)で、ウィンドウの大きさ(innerHeight)だけ新しくなることがある。
+  // 横向きなのに縦向きの枠のまま、画面の下半分にゲームが出る。要素の大きさとウィンドウの大きさがずれていたら、viewportのmetaを入れ直して配置をやりなおさせる。それでも直らなければ、(編集中でなければ)読み込み直す
+  let kicks = 0, kickT = 0;
+  const layoutStale = () => { if (document.body.classList.contains('tuning')) return false; const w = $('#stage'); return Math.abs(w.clientWidth - innerWidth) > 3 || Math.abs(w.clientHeight - innerHeight) > 3; };
+  const kick = () => {
+    if (!layoutStale()) { kicks = 0; return; }
+    const now = Date.now(); if (now - kickT < 400) return; kickT = now;
+    if (kicks < 3) {
+      kicks++; const m = document.querySelector('meta[name=viewport]');
+      if (m) { const c = m.getAttribute('content'); m.setAttribute('content', c.replace('initial-scale=1', 'initial-scale=1.001')); requestAnimationFrame(() => setTimeout(() => { m.setAttribute('content', c); fit(); }, 60)); }
+      void document.body.offsetHeight; scrollTo(0, 0);
+    } else if (!document.body.classList.contains('editing') && !/[?&]dbg=1/.test(location.search)) {
+      try { const k = 'fit_reload', t = +sessionStorage.getItem(k) || 0; if (now - t > 15000) { sessionStorage.setItem(k, now); location.reload(); } } catch (e) {}
+    }
+  };
+  const refitSoon = () => { fit(); kick(); setTimeout(() => { fit(); kick(); }, 120); setTimeout(() => { fit(); kick(); }, 450); setTimeout(() => { fit(); kick(); }, 1200); setTimeout(() => { fit(); kick(); }, 2500); };
   addEventListener('orientationchange', refitSoon); addEventListener('pageshow', refitSoon);
-  if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => { fit(); kick(); });
+  addEventListener('resize', () => { setTimeout(kick, 200); });
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', refitSoon);
 
   // ===== 操作感チューニングパネル: 数値をスライダーでかえて、そのまま あそんで たしかめる =====
