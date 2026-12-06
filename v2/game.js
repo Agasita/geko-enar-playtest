@@ -2812,7 +2812,8 @@
   // ===== 拡大ひょうじ(整数倍) =====
   // ウィンドウ全からだ(リボン・シート・ペイン)を、がめんにあわせて拡大する。シートは、いつも320×180(マス目の世界)。
   function fit() {
-    const wrap = $('#stage'), vw = wrap.clientWidth, vh = wrap.clientHeight, portrait = vw < vh;
+    const wrap = $('#stage'), vv = window.visualViewport, // 向きを変えた直後は、要素の大きさ(clientWidth)が古いままのことがある。ウィンドウの大きさ(innerWidth/Height)を優先する
+      vw = window.innerWidth || wrap.clientWidth, vh = window.innerHeight || wrap.clientHeight, portrait = vw < vh;
     const RH = portrait ? (window.UISKIN ? 62 : 48) : 15, // ドットUIは 文字が 大きいので、縦向きは ボタンを 2だんに ならべる(リボンを 高く)
  LPW = portrait ? 0 : 48, PW = portrait ? 0 : 80; let LW = LPW + W + PW, LH = RH + H;
     let s = Math.min(vw / LW, vh / (portrait ? RH + H + 90 : LH)); if (s >= 2) { const d = Math.max(1, Math.round(window.devicePixelRatio || 1)); s = Math.floor(s * d) / d; } // 画面の1ドットが、実際の画面ピクセルの整数個になるようにする(dpr2のiPadなら0.5きざみ。整数きざみだと、2.8倍が2倍に縮んで小さくなる)
@@ -2824,6 +2825,10 @@
     cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
     $('#game').style.width = LW * s + 'px'; $('#game').style.height = LH * s + 'px';
     document.body.classList.toggle('s3', s >= 2.7);
+    if (/[?&]dbg=1/.test(location.search)) { // 画面の大きさがおかしいときの調べ用: ?dbg=1 で、測った値を左上に出す
+      let d = document.getElementById('dbg-fit'); if (!d) { d = document.createElement('div'); d.id = 'dbg-fit'; d.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;background:#000c;color:#0f0;font:12px/1.3 monospace;padding:3px 6px;pointer-events:none;white-space:pre'; document.body.appendChild(d); }
+      d.textContent = 'inner ' + innerWidth + 'x' + innerHeight + '  stage ' + wrap.clientWidth + 'x' + wrap.clientHeight + '  vv ' + (vv ? Math.round(vv.width) + 'x' + Math.round(vv.height) + ' sc' + vv.scale : '-') + '\ndpr ' + window.devicePixelRatio + '  portrait ' + portrait + '  s ' + s.toFixed(3) + '  orient ' + (matchMedia('(orientation:portrait)').matches ? 'P' : 'L');
+    }
   }
   addEventListener('resize', fit); fit();
   // iPad(Chrome/Safari)は、向きを変えた直後に、画面の大きさが古いまま(resizeが来ない・先に来る)ことがある。
