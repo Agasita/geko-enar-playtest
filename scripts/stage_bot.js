@@ -19,14 +19,17 @@
   function key(ph) {
     const p = G.p, dyn = (G.enemies.length || G.lifts.length) ? Math.floor(G.frame / 24) : 0;
     const doors = G.doors.map(d => d.open ? 1 : 0).join('');
-    return [Math.floor(p.x / 3), Math.floor(p.y / 3), Math.round(p.vx / 45), Math.round(p.vy / 70), p.ground ? 1 : 0, input.jumpHeld ? 1 : 0, ph, dyn, doors, G.filter, G.zoomT > 0 ? 1 : 0].join(',');
+    return [Math.floor(p.x / 3), Math.floor(p.y / 3), Math.round(p.vx / 45), Math.round(p.vy / 70), p.ground ? 1 : 0, input.jumpHeld ? 1 : 0, ph, dyn, doors, G.filter, G.zoomT > 0 ? 1 : 0, G.keysGot | 0].join(',');
   }
   async function solve(levelIndex, opt) {
     opt = opt || {}; let edits = (opt.edits || []).slice(), maxMs = opt.maxMs || 60000, W = opt.weight || 1.6;
     g.start(levelIndex); G.hitstop = 0; G.paused = false; G.mode = 'play'; input.left = input.right = false; input.jumpHeld = false;
     if (opt.applyFirst) { g.setEdit(true); for (const ed of edits) g.runTool(ed); g.setEdit(false); for (let f = 0; f < 4; f++) g.update(DT); opt = Object.assign({}, opt, { edits: [] }); edits.length = 0; }
     const fx = G.flag.x + 8, fy = G.flag.y + 28, t0 = performance.now();
-    const K = opt.editBonus || 0, h = (ph) => { const p = G.p; return (Math.abs(p.x + 5 - fx) + 0.8 * Math.abs(p.y + 7 - fy)) / (105 * STEP / 60) + K * (edits.length - (ph || 0)); };
+    const K = opt.editBonus || 0, h = (ph) => { const p = G.p; // カギが のこっていれば、いちばん ちかい カギを めざす(のこり1こに つき 300 ステップぶん(ゴールまでの きょりより ずっと おおきく) あとに かんじる)
+      const ks = (G.pick || []).filter(k => k.type === 'key' && !k.got && !k.gone), kt = ks.length ? ks.reduce((b, k) => (Math.abs(p.x + 5 - k.x - 4) + 0.8 * Math.abs(p.y + 7 - k.y - 4) < Math.abs(p.x + 5 - b.x - 4) + 0.8 * Math.abs(p.y + 7 - b.y - 4) ? k : b), ks[0]) : null;
+      const tx = kt ? kt.x + 4 : fx, ty = kt ? kt.y + 4 : fy;
+      return (Math.abs(p.x + 5 - tx) + 0.8 * Math.abs(p.y + 7 - ty)) / (105 * STEP / 60) + ks.length * 300 + K * (edits.length - (ph || 0)); };
     const root = { s: clone(), ph: 0, gc: 0, path: [], hv: h(0) };
     const open = [root], seen = new Set([key(0)]); let n = 0, best = root;
     const pop = () => { let bi = 0, bf = Infinity; for (let i = 0; i < open.length; i++) { const f = open[i].gc + W * open[i].hv; if (f < bf) { bf = f; bi = i; } } return open.splice(bi, 1)[0]; };
