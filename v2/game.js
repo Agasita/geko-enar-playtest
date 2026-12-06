@@ -204,7 +204,7 @@
     const w = l.w | 0, h = Array.isArray(l.front) ? l.front.length : 0;
     if (w < 20 || w > 160 || h < 12 || h > 60 || !Array.isArray(l.color) || l.color.length !== h) throw new Error('bad level');
     if (Array.isArray(l.gems) && l.gems.length > 5) l = Object.assign({}, l, { gems: l.gems.slice(0, 5) });
-    return Object.assign({ world: 9, hints: [], solution: [], bg: '#9ADBC0', bg2: '#86CEB0', par: 0, sparks: [], lifts: [], switches: [], doors: [], judges: [], checks: [], gems: [], ents: [], start: [2, 9], flag: [w - 4, 9], custom: true },
+    return Object.assign({ world: 9, hints: [], solution: [], bg: '#9ADBC0', bg2: '#86CEB0', par: 0, sparks: [], keys: [], lifts: [], switches: [], doors: [], judges: [], checks: [], gems: [], ents: [], start: [2, 9], flag: [w - 4, 9], custom: true },
       l, { w, h, energy: l.energy | 0, tools: (l.tools || []).filter(id => TOOL_BY[id]), lock: l.lock || l.front.map(() => new Array(w).fill(0)), hints: l.hint ? [{ x: 0, text: l.hint }] : (l.hints || []) });
   }
   (function loadCustomLevels() {
@@ -252,6 +252,7 @@
     G.pick = [];
     lv.gems.forEach((g, k) => G.pick.push({ type: 'gem', x: g[0] * T + 4, y: g[1] * T + 4, w: 8, h: 8, k, got: false }));
     if (lv.regen) lv.sparks.forEach((g, k) => G.pick.push({ type: 'spark', x: g[0] * T + 4, y: g[1] * T + 4, w: 8, h: 8, k, got: false }));
+    (lv.keys || []).forEach((g, k) => G.pick.push({ type: 'key', x: g[0] * T + 4, y: g[1] * T + 4, w: 8, h: 8, k, got: false })); G.keysGot = 0; G.keysTotal = (lv.keys || []).length; G.keyMsgT = 0; // カギ: ぜんぶ とらないと ゴールが ひらかない
     G.checks = lv.checks.map(c => ({ x: c[0] * T, y: c[1] * T, on: false }));
     G.flag = { x: lv.flag[0] * T, y: lv.flag[1] * T - 16, w: 16, h: 32 };
     G.respawn = { x: lv.start[0] * T + 3, y: lv.start[1] * T + 2 };
@@ -833,6 +834,7 @@
       if (overlap(p.x, p.y, p.w, p.h, k.x, k.y, k.w, k.h)) {
         k.got = true;
         if (k.type === 'gem') { G.gems++; SFX.gem(); spawnRing(k.x + 4, k.y + 4, 12, 75, EXCEL ? '#70AD47' : '#7FA2F0'); spawnParts(k.x + 4, k.y + 4, 6, '#fff', 50); G.hitstop = Math.max(G.hitstop, .04); }
+        else if (k.type === 'key') { G.keysGot++; SFX.gem(); spawnRing(k.x + 4, k.y + 4, 12, 75, '#F5C842'); spawnParts(k.x + 4, k.y + 4, 8, '#FFE9A0', 55); G.hitstop = Math.max(G.hitstop, .04); const rest = G.keysTotal - G.keysGot; UI.toast(rest > 0 ? 'カギを とった！ あと ' + rest + ' こ' : 'カギが ぜんぶ そろった！ ゴールが ひらいたよ', rest > 0 ? 1600 : 2600); }
         else { G.energy = Math.min(G.maxE, G.energy + 15); SFX.spark(); spawnParts(k.x + 4, k.y + 4, 5, '#F5C842', 40); }
       }
     }
@@ -841,7 +843,7 @@
       if (!c.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.y - c.y) < 24) { c.on = true; G.respawn = { x: c.x + 3, y: c.y + 2 }; SFX.check(); UI.toast('チェックポイント'); }
     }
     const f = G.flag;
-    if (!G.cleared && overlap(p.x, p.y, p.w, p.h, f.x, f.y, f.w, f.h)) winLevel();
+    if (!G.cleared && overlap(p.x, p.y, p.w, p.h, f.x, f.y, f.w, f.h)) { if (G.keysGot >= G.keysTotal) winLevel(); else if (!(G.keyMsgT > G.time)) { G.keyMsgT = G.time + 2; UI.toast('カギが あと ' + (G.keysTotal - G.keysGot) + ' こ ひつようだよ', 1800); } }
   }
   // ステージを つくる ページからの テストプレイ(?from=editor): クリアしても きろくを のこさず、すぐ つくる がめんに もどる
   const EDITOR_TEST = /[?&]from=editor/.test(location.search);
@@ -1118,6 +1120,7 @@
     if (x < 1 || x > w - 2) return fail('ここは消せません', { cols: [x] });
     if (colOfX(G.p.x + 5) === x) return fail('エナーがいる列は消せません', { cols: [x] });
     if (colOfX(G.flag.x) === x) return fail('ゴールがある列は消せません', { cols: [x] });
+    if (G.pick.some(k => k.type === 'key' && !k.got && !k.gone && colOfX(k.x + 4) === x)) return fail('カギがある列は消せません', { cols: [x] });
     return { ok: true, cost: costOf('delCol'), cols: [x], run() {
       for (let y = 0; y < h; y++) {
         const lastSteel = isWallT(G.front[y][w - 1]);
@@ -1839,12 +1842,17 @@
     if (Math.sin(G.t * 3 + cx * .7) > .93) { const x = Math.round(cx - 3), y = Math.round(cy - 4); ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3); }
   }
   // ゴール: 角を下にした フロッピーディスクが、ゆっくり くるくる まわる(よこはばが ちぢんで、うらがえる)。とると クリア
+  // カギ: 11×6 の ドット(金色)。ゴールを ひらくのに ぜんぶ ひつよう
+  const KEY_ROWS = ['.OOO.......', 'OHYYO......', 'OYOOYOOOOOO', 'OYOOYYYYYYO', 'OYYYYOOOYYO', '.OOO.....OO'], KEY_COL = { O: '#7A5A00', Y: '#F5C842', H: '#FFF3C4' };
+  function drawKeySprite(x, y) { for (let j = 0; j < KEY_ROWS.length; j++) for (let i = 0; i < 11; i++) { const ch = KEY_ROWS[j][i]; if (ch !== '.') { ctx.fillStyle = KEY_COL[ch]; ctx.fillRect(x + i, y + j, 1, 1); } } }
   function drawGoal(x, y) {
     const cx = x + 8; let a = 1, spin = G.t * 1.6, grow = 1;
     if (G.cleared) { const c = G.clearT || 0; a = Math.max(0, 1 - c * 1.8); grow = 1 + c * 1.6; spin = G.t * 1.6 + c * 14; if (a <= 0) return; }
     const k = Math.cos(spin), back = k < 0, im = GFXX.floppy(back), w = Math.max(3, Math.round(IW(im) * Math.abs(k) * grow)), h = Math.round(IH(im) * grow);
     const bob = Math.round(Math.sin(G.t * 2.4) * 1.5), dx = Math.round(cx - w / 2), dy = Math.round(y + 16 - h / 2) + bob;
-    ctx.globalAlpha = a; ctx.drawImage(im, dx, dy, w, h); ctx.globalAlpha = 1;
+    const locked = !G.cleared && G.keysGot < G.keysTotal; // カギが そろうまでは うすく、のこりの かずを ひょうじ
+    ctx.globalAlpha = locked ? .38 : a; ctx.drawImage(im, dx, dy, w, h); ctx.globalAlpha = 1;
+    if (locked) { drawKeySprite(Math.round(cx - 9), y + 27); text('x' + (G.keysTotal - G.keysGot), Math.round(cx + 4), y + 28, '#262626'); }
     if (!G.cleared && Math.sin(G.t * 2 + 1) > .94) { ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(cx + 6), dy + 1, 3, 1); ctx.fillRect(Math.round(cx + 7), dy, 1, 3); }
   }
   // リンカちゃん: とおくでは ふつうの ブロック。ちかづくと とじた目、かなり ちかづくと 目が あいて こちらを おう。へんしゅう中は しょうたいが わからない
@@ -1904,6 +1912,7 @@
       if (k.gone || hiddenAt(Math.floor((k.x + 4) / T), Math.floor((k.y + 4) / T))) continue;
       const x = k.x - cx, y = k.y - cy + Math.round(Math.sin(G.t * 4 + k.x) * 1.5);
       if (LOOKON && k.type === 'gem') LOOK.gemGlow(ctx, G, x + 4, y + 4, k.x * .13 + k.y * .07);
+      if (k.type === 'key') { drawKeySprite(Math.round(x - 1), Math.round(y + 1)); if (Math.sin(G.t * 3 + k.x) > .9) { ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(x + 1), Math.round(y), 3, 1); ctx.fillRect(Math.round(x + 2), Math.round(y - 1), 1, 3); } continue; }
       if (k.type === 'gem') { if (EXCEL) drawShard(x + 4, y + 4, 10, true); else icon(GEM, x + 1, y + 1, '#4C9BE8', '#BFD8FF'); } else { const o = window.HD && window.HD.orb(); if (o) ctx.drawImage(o, Math.round(x + 4 - IW(o) / 2), Math.round(y + 4 - IH(o) / 2)); else icon(BOLT, x + 1, y + 1, '#F5C842'); }
     }
     // てき
@@ -2711,7 +2720,8 @@
     player: ['エナー', 'あなたが うごかす いきもの。ライフは 3つ。てきや 赤ブロックに ふれると ダメージで、すこしの あいだ むてきになる'],
     gem: ['データのかけら', 'ぜんぶ あつめると、そのステージの メモが よめる（目標のひとつ）'],
     spark: ['エナジーの たま', 'とると「なおす」の コストが 15 かいふくする'],
-    flag: ['ゴール（フロッピー）', 'ここに さわると、ステージ クリア'],
+    flag: ['ゴール（フロッピー）', 'ここに さわると、ステージ クリア。カギが おいてある ステージでは、カギを ぜんぶ とるまで うすく なって ひらかない'],
+    key: ['カギ', 'ゴールの フロッピーを ひらくのに ひつよう。ステージに ある カギを ぜんぶ とると、フロッピーに さわれる'],
     check: ['チェックポイント', 'とおると、おちても ここから やりなおせる'],
     steel: ['鋼', '編集できない 鋼の かべ・ゆか。どの どうぐも きかない。磁石を ひきよせる'],
     base: ['きじゅんブロック', 'ワールドの 土台に なる かべ・ゆか。となりと つながる。編集できない。磁石は ひきよせない'],
