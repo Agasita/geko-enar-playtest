@@ -245,7 +245,7 @@
     G.hideRow = new Set(); G.hideCol = new Set(); G.filter = null; G.regen = lv.regen || 0; G.maxE = lv.regen ? 100 : lv.energy; // じっけんシートいがいは、ステージごとの「コストじょうげん」だけ。かいふくしない
     G.fog = lv.fog || null; G.areas = []; G.zoomT = 0; G.inset = null; G.split = null;
     G.enemies = lv.ents.map((e, k) => makeEnemy(e, k)); G.fakes = G.enemies.filter(e => e.type === 'fake');
-    G.lifts = (lv.lifts || []).map(l => makeLift(l)); G.crumb = {}; G.mgs = []; G.under = {};
+    G.lifts = (lv.lifts || []).filter(l => !l.merged).map(l => makeLift(l)).concat((lv.lifts || []).filter(l => l.merged).map(l => makeCmbLift(liftToCmb(l)))); G.railMemo = {}; G.crumb = {}; G.mgs = []; G.under = {}; // 結合ずみ(merged)の リフトは、ふつうの リフトの うしろに つける(保存の ならびが ずれない)
     G.switches = (lv.switches || []).map(s => ({ x: s[0], y: s[1], id: s[2] || 0, on: false }));
     G.doors = (lv.doors || []).map(d => ({ x: d[0], y: d[1], w: d[4] === 'h' ? d[2] : 1, h: d[4] === 'h' ? 1 : d[2], hz: d[4] === 'h', id: d[3] || 0, open: false, anim: 0, latched: false }));
     G.judges = (lv.judges || []).map(j => ({ x: j[0], y: j[1], type: j[2], color: j[3] || 0, id: j[4] || 0, on: false })); G.idOn = {};
@@ -341,12 +341,22 @@
   // 移動距離 = (うごく むきの 長さ - k)マス。たて=したから(コアが うえなら うえから)・よこ=ひだりから(コアが みぎなら みぎから) スタート。
   // レールの マスは「からっぽ」(ブロックではない)。結合を とくと、はんいの a×b この ブロック(しゅるい・いろ)が もとの マスへ もどる。
   function makeCmbLift(c, t) {
-    const len = c.vert ? c.b : c.a, d = len - c.k, lo = c.start !== 'hi', period = Math.max(2.4, d * T / 12); // 往復の はやさ: おおよそ 24px/s(もとの リフトと おなじ くらい)
-    const l = c.vert ? { x: c.x0, y: lo ? c.y0 + c.b - c.k : c.y0, w: c.a, h: c.k, dx: 0, dy: lo ? -d : d, period, col: c.col }
-      : { x: lo ? c.x0 : c.x0 + c.a - c.k, y: c.y0, w: c.k, h: c.b, dx: lo ? d : -d, dy: 0, period, col: c.col };
-    const L = makeLift(l); L.cmb = c; L.mark = !!c.mark; L.rail = { x0: c.x0, y0: c.y0, x1: c.x0 + c.a - 1, y1: c.y0 + c.b - 1 }; L.vert = !!c.vert;
-    L.t = t || 0; const q = liftAt(L, L.t); L.x = q.x; L.y = q.y; return L;
+    const len = c.vert ? c.b : c.a, d = len - c.k, lo = c.start !== 'hi', period = c.period || Math.max(2.4, d * T / 12); // 往復の はやさ: おおよそ 24px/s(もとの リフトと おなじ くらい)。period が きまっていれば それを つかう
+    const l = c.vert ? { x: c.x0, y: lo ? c.y0 + c.b - c.k : c.y0, w: c.a, h: c.k, dx: 0, dy: lo ? -d : d, period, col: c.col, ctl: c.ctl }
+      : { x: lo ? c.x0 : c.x0 + c.a - c.k, y: c.y0, w: c.k, h: c.b, dx: lo ? d : -d, dy: 0, period, col: c.col, ctl: c.ctl };
+    const L = makeLift(l); L.cmb = c; L.mark = !!c.mark; L.rail = { x0: c.x0, y0: c.y0, x1: c.x0 + c.a - 1, y1: c.y0 + c.b - 1 }; L.vert = !!c.vert; L.lock = c.lock || 0; L.push = c.push; L.judge = c.judge; // lock: 0=なし 1=プレイヤーの まもり(はずせる) 2=さくしゃの こてい(はずせない)。push/judge: ふつうの リフトと おなじ ふるまいに そろえる ための きめ(未指定=ステージの きめに したがう)
+    L.t = t === undefined ? (c.phase || 0) * L.period : (t || 0); const q = liftAt(L, L.t); L.x = q.x; L.y = q.y; return L;
   }
+  // ステージデータの「結合ずみリフト」(lifts[i].merged)を、結合リフトの 記述子に する。ふつうの リフトと おなじ x,y,w,h,dx,dy,period,phase,col,ctl で かける(たて=dy≠0)
+  // cells(元ブロック)は、なければ「リフトの いろの 石」で うめる。core:true なら、でばの はしの 1マスを コア(紫)にする(ルール core で 結合しなおせるように)
+  function liftToCmb(l) {
+    const h = l.h || 1, dx = l.dx || 0, dy = l.dy || 0, vert = !!dy, a = vert ? l.w : l.w + Math.abs(dx), b = vert ? h + Math.abs(dy) : h, k = vert ? h : l.w;
+    const x0 = vert ? l.x : Math.min(l.x, l.x + dx), y0 = vert ? Math.min(l.y, l.y + dy) : l.y, start = (vert ? dy < 0 : dx > 0) ? 'lo' : 'hi', col = l.col || 0, lo = start === 'lo';
+    const cells = [], core = l.core ? (vert ? { x: x0, y: lo ? y0 + b - 1 : y0 } : { x: lo ? x0 : x0 + a - 1, y: y0 }) : null;
+    for (let y = y0; y < y0 + b; y++) for (let x = x0; x < x0 + a; x++) cells.push({ x, y, t: TL.STONE, c: core && core.x === x && core.y === y ? LIFTB : col });
+    return { x0, y0, a, b, n: a * b, vert, k, start, col, mark: !!l.mark, cells, core, period: l.period || undefined, phase: l.phase || 0, ctl: l.ctl >= 0 ? l.ctl : undefined, lock: l.fixed ? 2 : 0, push: l.push, judge: l.judge };
+  }
+  const memoKey = (c) => [c.x0, c.y0, c.a, c.b, c.vert ? 1 : 0].join(',');
   const cmbCells = (c) => { const r = []; for (let y = c.y0; y < c.y0 + c.b; y++) for (let x = c.x0; x < c.x0 + c.a; x++) r.push([x, y]); return r; };
   function liftAt(L, t) { const s = .5 - .5 * Math.cos(2 * Math.PI * t / L.period); return { x: L.ax + (L.bx - L.ax) * s, y: L.ay + (L.by - L.ay) * s }; }
   const liftOn = (L) => !L.gone && (G.filter === null || L.col === G.filter); // フィルターでいろがちがうリフトは、とおりぬけられる(うすくなる)
@@ -395,7 +405,7 @@
     const mx = n.x - L.x, my = n.y - L.y, dir = Math.abs(mx) >= Math.abs(my) ? [Math.sign(mx), 0] : [0, Math.sign(my)];
     const bodies = [{ o: L, nx: n.x, ny: n.y }].concat(kids.map(k => ({ o: k, nx: n.x + k.rx, ny: n.y + k.ry }))), claimed = new Set(), soft = [], add = [];
     for (let i = 0; i < bodies.length; i++) {
-      const b = bodies[i], r = liftScan(b.o, b.nx, b.ny, claimed, !!L.cmb && liftMode() === 'A');
+      const b = bodies[i], r = liftScan(b.o, b.nx, b.ny, claimed, !!L.cmb && (L.push === undefined ? liftMode() === 'A' : !L.push));
       if (r.hard) return { hard: true };
       for (const s of r.soft) soft.push(s);
       if (r.push.length && !(dir[0] || dir[1])) return { hard: true };
@@ -954,7 +964,8 @@
     if (n < 2) return fail('2マス以上を選んでください', { rects: [r] });
     if (r.x0 < 0 || r.y0 < 0 || r.x1 >= G.level.w || r.y1 >= G.level.h) return fail('範囲からはみ出します', { rects: [r] });
     const ax = (o && o.liftAxis) || 'auto', vert = ax === 'v' ? true : ax === 'h' ? false : (a === b ? true : b > a), len = vert ? b : a; // むき: じどう=ながい ほう(正方形は たて) / たて / よこ
-    if (len > 16 || n > 48) return fail('おおきすぎます（ながさ16・48マスまで）', { rects: [r] });
+    const memo = (G.railMemo || {})[[r.x0, r.y0, a, b, vert ? 1 : 0].join(',')]; // いちど ほどいた レールは、おなじ はんいなら 長くても 結合しなおせる
+    if (!memo && (len > 16 || n > 48)) return fail('おおきすぎます（ながさ16・48マスまで）', { rects: [r] });
     if (len < 2) return fail('うごく むきの ながさが 2マス いじょう ひつようです（むきを かえてみてください）', { rects: [r] });
     const k = (o && o.liftK) | 0 || 1; // あしばの ながさ(うごく むきの おおきさ)。ふつうは 1
     if (k < 1 || k > len - 1) return fail('あしばの ながさは 1〜' + (len - 1) + ' です（いま ' + k + '）', { rects: [r] });
@@ -981,6 +992,7 @@
       start = cv === lo ? 'lo' : 'hi'; col = base.c; mark = base.t === TL.GLASSED;
     }
     const desc = { x0: r.x0, y0: r.y0, a, b, n, vert, k, start, col, mark, cells, core };
+    if (memo) { desc.period = memo.period; desc.ctl = memo.ctl; desc.push = memo.push; desc.judge = memo.judge; } // 周期・稼働条件(判定セル)・ふるまいは、ほどく まえの ものを ひきつぐ
     return { ok: true, cost: costOf('merge'), rects: [r], hl: cells.map(c => [c.x, c.y]), run() {
       for (const c of cells) { G.front[c.y][c.x] = 0; G.col[c.y][c.x] = 0; G.lock[c.y][c.x] = 0; }
       G.lifts.push(makeCmbLift(desc, 0));
@@ -990,6 +1002,8 @@
     const hit = G.lifts.filter(L => L.cmb && cmbCells(L.cmb).some(c => c[0] >= r.x0 && c[0] <= r.x1 && c[1] >= r.y0 && c[1] <= r.y1));
     if (!hit.length) return fail('ほどける リフトが ありません（リフトの 通る範囲を 選んでください）', { rects: [r] });
     const p = G.p, put = [];
+    if (hit.some(L => L.lock === 2)) return fail('かたく とめられた リフトです。ほどけません', { rects: hit.map(L => L.rail) });
+    if (hit.some(L => L.lock)) return fail('まもられた リフトです。「まもりを とく」を してから ほどいてください', { rects: hit.map(L => L.rail) });
     for (const L of hit) {
       const rr = { x0: L.rail.x0, y0: L.rail.y0, x1: L.rail.x1, y1: L.rail.y1 };
       for (const [x, y] of cmbCells(L.cmb)) {
@@ -1002,11 +1016,11 @@
       for (const c of L.cmb.cells) { let t = c.t, cc = c.c; if (c.c === GLASS && L.col !== GLASS) { t = TL.GLASSED; cc = L.col; } put.push({ x: c.x, y: c.y, t, c: cc }); } // いろコピーで いろを つけた ガラスの リフトは、いろの ついた ガラスに もどる
     }
     return { ok: true, cost: costOf('unmerge'), rects: hit.map(L => ({ x0: L.rail.x0, y0: L.rail.y0, x1: L.rail.x1, y1: L.rail.y1 })), hl: put.map(c => [c.x, c.y]), run() {
-      for (const L of hit) { const i = G.lifts.indexOf(L); if (i >= 0) G.lifts.splice(i, 1); }
+      for (const L of hit) { const i = G.lifts.indexOf(L); if (i >= 0) G.lifts.splice(i, 1); G.railMemo = G.railMemo || {}; G.railMemo[memoKey(L.cmb)] = { period: L.period, ctl: L.ctl >= 0 ? L.ctl : undefined, push: L.push, judge: L.judge }; }
       for (const c of put) { G.front[c.y][c.x] = c.t; G.col[c.y][c.x] = c.c; G.lock[c.y][c.x] = 0; }
     } };
   }
-  function liftsInRect(r) { return G.lifts.filter(L => L.col === GLASS && !L.gone && L.x < (r.x1 + 1) * T && L.x + L.w > r.x0 * T && L.y < (r.y1 + 1) * T && L.y + L.h > r.y0 * T); }
+  function liftsInRect(r) { return G.lifts.filter(L => L.col === GLASS && !L.gone && !L.lock && L.x < (r.x1 + 1) * T && L.x + L.w > r.x0 * T && L.y < (r.y1 + 1) * T && L.y + L.h > r.y0 * T); }
   function planColor(r, c, id) {
     const ls = liftsInRect(r);
     const cells = []; rectEach(r, (x, y) => { if (isMovable(x, y) && G.col[y][x] === GLASS) cells.push([x, y]); }); // いろをつけられるのは、ガラス(いろなし)だけ
@@ -1082,10 +1096,13 @@
     if (c === null) return { ok: true, cost: 0, run() { G.filter = null; } };
     return { ok: true, cost: costOf('filter'), run() { G.filter = c; } };
   }
+  const liftsOnRail = (r) => G.lifts.filter(L => L.cmb && !L.cargo && L.rail.x0 <= r.x1 && L.rail.x1 >= r.x0 && L.rail.y0 <= r.y1 && L.rail.y1 >= r.y0); // レールが はんいに ふれる リフト(ほどく ときの えらびかたと おなじ)
   function planProtect(r, on) {
     const cells = []; rectEach(r, (x, y) => { if (on ? (isBlk(x, y) && !G.lock[y][x]) : G.lock[y][x] === LOCK_ID.PLAYER) cells.push([x, y]); });
-    if (!cells.length) return fail(on ? '保護できるブロックがありません' : '保護されたブロックがありません', { rects: [r] });
-    return { ok: true, cost: costOf(on ? 'protect' : 'unprotect'), rects: [r], hl: cells, run() { for (const [x, y] of cells) G.lock[y][x] = on ? 1 : 0; } };
+    const ls = liftsOnRail(r).filter(L => on ? !L.lock : L.lock === 1); // さくしゃが こていした リフト(2)は、まもりを とけない
+    if (!cells.length && !ls.length) return fail(on ? '保護できるブロックがありません' : '保護されたブロックがありません', { rects: [r] });
+    const hl = cells.slice(); for (const L of ls) for (const c of cmbCells(L.cmb)) hl.push(c);
+    return { ok: true, cost: costOf(on ? 'protect' : 'unprotect'), rects: [r], hl, run() { for (const [x, y] of cells) G.lock[y][x] = on ? 1 : 0; for (const L of ls) L.lock = on ? 1 : 0; } };
   }
   const colOfX = (x) => Math.floor(x / T);
   function shiftEntities(x, dir, removeCol) { // れつ x よりみぎ(いじょう)のもちものをひだりみぎにずらす
@@ -1186,19 +1203,19 @@
     return {
       front: G.front.map(r => r.slice()), col: G.col.map(r => r.slice()), lock: G.lock.map(r => r.slice()), under: JSON.stringify(G.under),
       hideRow: [...G.hideRow], hideCol: [...G.hideCol], filter: G.filter, lc: G.lifts.filter(L => !L.cargo && !L.cmb).map(L => L.col), lm: G.lifts.filter(L => !L.cargo && !L.cmb).map(L => !!L.mark), lt: G.lifts.filter(L => !L.cargo && !L.cmb).map(L => L.t),
-      cl: G.lifts.filter(L => L.cmb).map(L => ({ c: L.cmb, t: L.t, col: L.col, mark: !!L.mark })), // 結合で できた リフト(ステージの リフトとは べつに、うしろに つける)
+      cl: G.lifts.filter(L => L.cmb).map(L => ({ c: L.cmb, t: L.t, col: L.col, mark: !!L.mark, lock: L.lock || 0 })), memo: JSON.stringify(G.railMemo || {}), // 結合で できた リフト(ステージの リフトとは べつに、うしろに つける)
       en: G.enemies.map(e => ({ e, x: e.x, y: e.y, bx: e.bx, dead: e.dead })), pick: G.pick.map(k => ({ k, x: k.x, gone: !!k.gone })),
       checks: G.checks.map(c => ({ c, x: c.x, gone: !!c.gone })), flagX: G.flag.x, resp: { x: G.respawn.x, y: G.respawn.y }, px: G.p.x,
       areas: (G.areas || []).map(r => Object.assign({}, r)), zt: G.zoomT || 0, inset: G.inset ? Object.assign({}, G.inset) : null, split: G.split ? Object.assign({}, G.split) : null,
     };
   }
   function restoreSnap(s) {
-    G.mgs = []; G.under = s.under ? JSON.parse(s.under) : {};
+    G.mgs = []; G.under = s.under ? JSON.parse(s.under) : {}; G.railMemo = s.memo ? JSON.parse(s.memo) : {};
     G.front = s.front.map(r => r.slice()); G.col = s.col.map(r => r.slice()); G.lock = s.lock.map(r => r.slice());
     G.lifts = G.lifts.filter(L => !L.cmb && !L.cargo); // 結合リフトは、あとで つくりなおす(ステージの リフトの ならびは かわらない)
     G.hideRow = new Set(s.hideRow); G.hideCol = new Set(s.hideCol); G.filter = s.filter; if (s.lc) s.lc.forEach((c, i) => { G.lifts[i].col = c; G.lifts[i].mark = !!(s.lm && s.lm[i]); });
     if (s.lt) s.lt.forEach((t, i) => { const L = G.lifts[i]; if (L) { L.t = t; const q = liftAt(L, t); L.x = q.x; L.y = q.y; L.blk = false; } }); // リフトも いっしょに もどる
-    (s.cl || []).forEach(e => { const L = makeCmbLift(e.c, e.t); L.col = e.col; L.mark = e.mark; G.lifts.push(L); });
+    (s.cl || []).forEach(e => { const L = makeCmbLift(e.c, e.t); L.col = e.col; L.mark = e.mark; L.lock = e.lock || 0; G.lifts.push(L); });
     for (const o of s.en) { o.e.x = o.x; o.e.y = o.y; if (o.bx !== undefined) o.e.bx = o.bx; o.e.dead = o.dead; }
     for (const o of s.pick) { o.k.x = o.x; o.k.gone = o.gone; }
     for (const o of s.checks) { o.c.x = o.x; o.c.gone = o.gone; }
@@ -1592,7 +1609,7 @@
   // 「ある」は、じっさいにぶつかるブロック(フィルターで うすくなったブロックは「ない」)
   function heroOn(j) { const p = G.p; return !p.dead && p.ground && Math.floor((p.x + p.w / 2) / T) === j.x && Math.floor((p.y + p.h - 1) / T) === j.y; }
   // リフトの あしば(結合リフト)は ブロック表の そとに ある。あしばの まんなかが ある マスは、「そのいろの ブロックが ある」と かぞえる(ステージごとに オフにもできる)
-  function liftOcc(jx, jy) { if (!liftJudge()) return null; const cx = jx * T + 8, cy = jy * T + 8; for (const L of G.lifts) if (L.cmb && liftOn(L) && cx >= L.x && cx < L.x + L.w && cy >= L.y && cy < L.y + L.h) return L; return null; }
+  function liftOcc(jx, jy) { if (!liftJudge()) return null; const cx = jx * T + 8, cy = jy * T + 8; for (const L of G.lifts) if (L.cmb && L.judge !== false && liftOn(L) && cx >= L.x && cx < L.x + L.w && cy >= L.y && cy < L.y + L.h) return L; return null; }
   function judgeOn(j) {
     if (!inb(j.x, j.y)) return false;
     const t = G.front[j.y][j.x], real = isBlockT(t) && blockVisible(j.x, j.y);
@@ -1822,6 +1839,7 @@
       if (L.col === 1) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(x + 3, y + 3, 1, 1); ctx.fillRect(x + w - 4, y + 3, 1, 1); }
       ctx.fillStyle = '#FFE27A'; if (L.col !== 5) { ctx.fillRect(x + 2, y + h - 3, 2, 1); ctx.fillRect(x + w - 4, y + h - 3, 2, 1); }
       if (L.ctl >= 0) { const tc = SW_COL[L.ctl % 4]; ctx.fillStyle = '#000'; ctx.fillRect(x + 1, y - 9, 9, 9); ctx.fillStyle = tc; ctx.fillRect(x + 2, y - 8, 7, 7); text(idNum(L.ctl), x + 4, y - 6, '#FFFFFF'); if (!(G.idOn && G.idOn[L.ctl])) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x + w - 8, y + 4, 2, 6); ctx.fillRect(x + w - 5, y + 4, 2, 6); } }
+      if (L.lock && w >= 12) { ctx.fillStyle = '#1F2A44'; ctx.fillRect(x + w - 9, y + 1, 7, 8); icon(LOCK, x + w - 8, y + 2, L.lock === 2 ? '#9AA3B5' : '#F5C842'); } // まもり(きいろ)・こてい(はいいろ)
       if (L.mark) { ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(x + 2, y + 2, w - 4, 1); ctx.fillRect(x + 2, y + 2, 1, h - 6); ctx.fillRect(x + 4, y + 4, 2, 1); ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.fillRect(x + 3, y + h - 5, w - 5, 1); }
       ctx.globalAlpha = 1;
     }
