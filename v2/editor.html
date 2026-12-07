@@ -138,6 +138,10 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
       <span class="lbl">動き出しの位置</span><select id="l-phase"><option value="0">スタート側の端</option><option value="0.25">少し進んだ位置</option><option value="0.5">反対側の端</option><option value="0.75">戻る途中</option></select>
       <span class="lbl">リフトを動かす判定セル</span><select id="l-ctl"><option value="-1">なし（ずっと動く）</option><option value="0">1 赤</option><option value="1">2 青</option><option value="2">3 緑</option><option value="3">4 黄</option></select>
       <button id="l-del" class="warn">このリフトを消す</button></div>
+    <div class="row"><span class="lbl">しゅるい</span><select id="l-kind"><option value="0">ふつうのリフト（編集で動かせない）</option><option value="1">結合ずみのリフト（ほどける・まもれる）</option></select>
+      <span class="lbl">あつさ(マス)</span><input id="l-h" type="number" min="1" max="4">
+      <span class="mg"><span class="lbl">ぶつかったら</span><select id="l-push"><option value="">ステージの設定にしたがう</option><option value="1">ブロックを おして運ぶ</option><option value="0">ブロックの手前で止まる</option></select>
+      <label><input id="l-fixed" type="checkbox"> ほどけない（作者が固定）</label> <label><input id="l-judge" type="checkbox"> 判定セルに数える</label> <label><input id="l-core" type="checkbox"> 出発の端にコア（紫）</label></span></div>
     <div class="lbl">シートの上では、■（始まり）をドラッグ＝移動、●（終わり）をドラッグ＝動く道、右はしの▮をドラッグ＝長さ。縦か横の、どちらか一方向にだけ動けます。</div>
   </fieldset></div>
 
@@ -220,7 +224,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     return { w: lv.w, h, front: lv.front.map(r => Array.from(r).map(c => c === 'c' ? '#' : c)), color: lv.color.map((r, y) => r.map((v, x) => lv.front[y][x] === 'c' ? 4 : v)), lock: (lv.lock || lv.front.map(() => new Array(lv.w).fill(0))).map(r => r.slice()),
       ents: (lv.ents || []).map(e => { const o = Object.assign({}, e); if (o.type === 'guard' || o.type === 'moji') o.type = 'walker'; /* かたいこうらは なくなった */ if (o.type === 'circ' && o.ranges && o.ranges[0]) { o.x = Math.min(o.ranges[0][0], o.ranges[0][2]); o.y = Math.min(o.ranges[0][1], o.ranges[0][3]); } return o; }), gems: (lv.gems || []).map(g => g.slice()), checks: (lv.checks || []).map(c => c.slice()), sparks: (lv.sparks || []).map(c => c.slice()), keys: (lv.keys || []).map(c => c.slice()),
       switches: (lv.switches || []).map(s => s.slice()), doors: (lv.doors || []).map(d => d.slice()), judges: (lv.judges || []).map(j => j.slice()),
-      lifts: (lv.lifts || []).map(l => ({ x: l.x, y: l.y, w: l.w, dx: l.dx, dy: l.dy, period: l.period || 7, phase: l.phase || 0, col: l.col || 0, ctl: l.ctl === undefined ? -1 : l.ctl })), start: lv.start.slice(), flag: lv.flag.slice() };
+      lifts: (lv.lifts || []).map(l => ({ x: l.x, y: l.y, w: l.w, dx: l.dx, dy: l.dy, period: l.period || 7, phase: l.phase || 0, col: l.col || 0, ctl: l.ctl === undefined ? -1 : l.ctl, h: l.h || 1, merged: !!l.merged, fixed: !!l.fixed, push: l.push, judge: l.judge, core: !!l.core })), start: lv.start.slice(), flag: lv.flag.slice() };
   }
   const snap = () => JSON.stringify({ L, meta: collectMeta() });
   function pushUndo() { undoStack.push(snap()); if (undoStack.length > 60) undoStack.shift(); }
@@ -336,8 +340,8 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   }
   function drawLift(l, on) {
     const ax = l.x * T, ay = l.y * T, bx = (l.x + l.dx) * T, by = (l.y + l.dy) * T, w = l.w * T;
-    const rx = Math.min(ax, bx), ry = Math.min(ay, by), rw = Math.abs(bx - ax) + w, rh = Math.abs(by - ay) + T;
-    ctx.fillStyle = 'rgba(33,115,70,.10)'; ctx.fillRect(rx, ry, rw, rh); ctx.strokeStyle = on ? '#217346' : 'rgba(33,115,70,.5)'; ctx.setLineDash([4, 3]); ctx.lineWidth = on ? 2 : 1; ctx.strokeRect(rx + .5, ry + .5, rw - 1, rh - 1); ctx.setLineDash([]); ctx.lineWidth = 1;
+    const rx = Math.min(ax, bx), ry = Math.min(ay, by), rw = Math.abs(bx - ax) + w, hh = (l.h || 1) * T, rh = Math.abs(by - ay) + hh;
+    ctx.fillStyle = l.merged ? 'rgba(91,58,140,.16)' : 'rgba(33,115,70,.10)'; ctx.fillRect(rx, ry, rw, rh); ctx.strokeStyle = l.merged ? (on ? '#5B3A8C' : 'rgba(91,58,140,.6)') : (on ? '#217346' : 'rgba(33,115,70,.5)'); ctx.setLineDash([4, 3]); ctx.lineWidth = on ? 2 : 1; ctx.strokeRect(rx + .5, ry + .5, rw - 1, rh - 1); ctx.setLineDash([]); ctx.lineWidth = 1;
     const bar = (x, y, a) => { ctx.globalAlpha = a; const c = COLORS[l.col]; ctx.fillStyle = c[1]; ctx.fillRect(x, y + 4, w, T - 8); ctx.fillStyle = c[3]; ctx.fillRect(x, y + T - 6, w, 2); ctx.fillStyle = c[2]; ctx.fillRect(x, y + 4, w, 2); ctx.strokeStyle = '#26262688'; ctx.strokeRect(x + .5, y + 4.5, w - 1, T - 9); ctx.globalAlpha = 1; };
     bar(bx, by, .35); bar(ax, ay, 1);
     if (l.ctl >= 0) { ctx.fillStyle = '#000'; ctx.fillRect(ax, ay - 11, 12, 11); ctx.fillStyle = IDCOL[l.ctl % 4]; ctx.fillRect(ax + 1, ay - 10, 10, 9); ctx.fillStyle = '#fff'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(l.ctl + 1, ax + 6, ay - 2); }
@@ -391,8 +395,8 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     if (sel >= 0) { const l = L.lifts[sel], ax = l.x * T, ay = l.y * T, w = l.w * T, bx = (l.x + l.dx) * T + w / 2, by = (l.y + l.dy) * T + T / 2;
       if (Math.hypot(p[0] - bx, p[1] - by) < 11) return [sel, 'end'];
       if (p[0] >= ax + w - 7 && p[0] <= ax + w + 4 && p[1] >= ay && p[1] <= ay + T) return [sel, 'width']; }
-    for (let i = L.lifts.length - 1; i >= 0; i--) { const l = L.lifts[i]; if (p[0] >= l.x * T && p[0] < (l.x + l.w) * T && p[1] >= l.y * T && p[1] < (l.y + 1) * T) return [i, 'move']; }
-    for (let i = L.lifts.length - 1; i >= 0; i--) { const l = L.lifts[i], bx = (l.x + l.dx) * T; if (p[0] >= bx && p[0] < bx + l.w * T && p[1] >= (l.y + l.dy) * T && p[1] < (l.y + l.dy + 1) * T) return [i, 'end']; }
+    for (let i = L.lifts.length - 1; i >= 0; i--) { const l = L.lifts[i]; if (p[0] >= l.x * T && p[0] < (l.x + l.w) * T && p[1] >= l.y * T && p[1] < (l.y + (l.h || 1)) * T) return [i, 'move']; }
+    for (let i = L.lifts.length - 1; i >= 0; i--) { const l = L.lifts[i], bx = (l.x + l.dx) * T; if (p[0] >= bx && p[0] < bx + l.w * T && p[1] >= (l.y + l.dy) * T && p[1] < (l.y + l.dy + (l.h || 1)) * T) return [i, 'end']; }
     return null;
   }
   function liftDrag(c) {
@@ -405,7 +409,7 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
   function fixRoute(l) { l.x = Math.max(0, Math.min(L.w - l.w, l.x)); l.dx = Math.max(-l.x, Math.min(L.w - l.w - l.x, l.dx)); l.dy = Math.max(-l.y, Math.min(L.h - 1 - l.y, l.dy)); if (!l.dx && !l.dy) l.dx = Math.min(1, L.w - l.w - l.x) || -1; }
   function newLift(x, y) {
     const w = 3; x = Math.max(0, Math.min(L.w - w, x)); const dx = x + w + 4 <= L.w - 0 ? 4 : -Math.min(4, x);
-    L.lifts.push({ x, y, w, dx: dx || 1, dy: 0, period: 7, phase: 0, col: 0, ctl: -1 }); sel = L.lifts.length - 1; showLift();
+    L.lifts.push({ x, y, w, dx: dx || 1, dy: 0, period: 7, phase: 0, col: 0, ctl: -1, h: 1, merged: false }); sel = L.lifts.length - 1; showLift();
   }
   // ---- 選ぶ: 敵を えらんで、はんいを つかんで なおす ----
   const isRg = (e) => !!e && (e.type === 'condfmt' || e.type === 'shuffler' || e.type === 'circ');
@@ -545,13 +549,16 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
     const p = $('#lp'), l = L.lifts[sel]; p.classList.toggle('on', !!l && (cur.kind === 'pick' || cur.kind === 'lift')); if (!l) return;
     placePanel(p, Math.min(l.y, l.y + l.dy), Math.max(l.y, l.y + l.dy) + 1);
     $('#l-col').value = l.col; $('#l-w').value = l.w; $('#l-dir').value = l.dy && !l.dx ? 'v' : 'h'; $('#l-amt').value = l.dy && !l.dx ? l.dy : l.dx; $('#l-period').value = l.period; $('#l-phase').value = String(l.phase); $('#l-ctl').value = String(l.ctl === undefined ? -1 : l.ctl);
+    $('#l-kind').value = l.merged ? '1' : '0'; $('#l-h').value = l.h || 1; document.querySelector('#lp .mg').style.display = l.merged ? '' : 'none';
+    $('#l-push').value = l.push === undefined ? '' : (l.push ? '1' : '0'); $('#l-fixed').checked = !!l.fixed; $('#l-judge').checked = l.judge !== false; $('#l-core').checked = !!l.core;
   }
   function liftEdit() {
     const l = L.lifts[sel]; if (!l) return; pushUndo();
     l.col = +$('#l-col').value; l.w = Math.max(1, Math.min(8, +$('#l-w').value | 0 || 1)); const amt = +$('#l-amt').value | 0, vert = $('#l-dir').value === 'v', dx = vert ? 0 : amt, dy = vert ? amt : 0; l.dx = dx; l.dy = dy; l.period = Math.max(2, Math.min(30, +$('#l-period').value || 7)); l.phase = +$('#l-phase').value; l.ctl = +$('#l-ctl').value;
+    l.merged = $('#l-kind').value === '1'; l.h = Math.max(1, Math.min(4, +$('#l-h').value | 0 || 1)); l.push = $('#l-push').value === '' ? undefined : $('#l-push').value === '1'; l.fixed = $('#l-fixed').checked; l.judge = $('#l-judge').checked ? undefined : false; l.core = $('#l-core').checked;
     fixRoute(l); showLift(); draw();
   }
-  ['l-col', 'l-w', 'l-dir', 'l-amt', 'l-period', 'l-phase', 'l-ctl'].forEach(id => $('#' + id).addEventListener('change', liftEdit));
+  ['l-col', 'l-w', 'l-dir', 'l-amt', 'l-period', 'l-phase', 'l-ctl', 'l-kind', 'l-h', 'l-push', 'l-fixed', 'l-judge', 'l-core'].forEach(id => $('#' + id).addEventListener('change', liftEdit));
   $('#l-del').onclick = () => { if (sel < 0) return; pushUndo(); L.lifts.splice(sel, 1); sel = -1; showLift(); draw(); };
 
   // ---- ヒント ----
@@ -640,15 +647,21 @@ body[data-mode=scroll] #b-mode{background:#F0A000;border-color:#B38600;color:#26
       hints: m.hints.filter(h => h.text.trim()), front: L.front.map(r => r.join('')), color: L.color.map(r => r.slice()), lock: L.lock.map(r => r.slice()),
       ents: L.ents.map(e => Object.assign({}, e)), gems: L.gems.map(g => g.slice()), checks: L.checks.map(c => c.slice()), sparks: L.sparks.map(c => c.slice()), keys: L.keys.map(c => c.slice()),
       switches: L.switches.map(s => s.slice()), doors: L.doors.map(d => d.slice()), judges: L.judges.map(j => j.slice()),
-      lifts: L.lifts.map(l => { const o = { x: l.x, y: l.y, w: l.w, dx: l.dx, dy: l.dy, period: l.period, phase: l.phase, col: l.col }; if (l.ctl >= 0) o.ctl = l.ctl; return o; }), start: L.start.slice(), flag: L.flag.slice() };
+      lifts: L.lifts.map(l => { const o = { x: l.x, y: l.y, w: l.w, dx: l.dx, dy: l.dy, period: l.period, phase: l.phase, col: l.col }; if (l.ctl >= 0) o.ctl = l.ctl; if ((l.h || 1) > 1) o.h = l.h; if (l.merged) { o.merged = true; if (l.fixed) o.fixed = true; if (l.push !== undefined) o.push = !!l.push; if (l.judge === false) o.judge = false; if (l.core) o.core = true; } return o; }), start: L.start.slice(), flag: L.flag.slice() };
   }
   function check(d) {
     const out = [], solid = (x, y) => y >= 0 && y < L.h && x >= 0 && x < L.w && L.front[y][x] !== '.';
     if (!solid(d.start[0], d.start[1] + 1)) out.push('スタートの足もとに、地面がありません');
     if (d.flag[1] + 1 < L.h && !solid(d.flag[0], d.flag[1] + 1)) out.push('ゴールの足もとに、地面がありません');
-    d.lifts.forEach((l, i) => { const x0 = Math.min(l.x, l.x + l.dx), x1 = Math.max(l.x, l.x + l.dx) + l.w - 1, y0 = Math.min(l.y, l.y + l.dy), y1 = Math.max(l.y, l.y + l.dy); let hit = false;
+    d.lifts.forEach((l, i) => { const x0 = Math.min(l.x, l.x + l.dx), x1 = Math.max(l.x, l.x + l.dx) + l.w - 1, y0 = Math.min(l.y, l.y + l.dy), y1 = Math.max(l.y, l.y + l.dy) + (l.h || 1) - 1; let hit = false;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (solid(x, y)) hit = true; if (hit) out.push('リフト' + (i + 1) + 'の道に、ブロックがあります（そこでリフトが止まります。わざとなら、そのままでOK）'); });
     d.lifts.forEach((l, i) => { if (l.ctl !== undefined && !d.judges.some(j => j[4] === l.ctl)) out.push('リフト' + (i + 1) + 'を動かす判定セル（' + (l.ctl + 1) + '）がありません'); });
+    { // 結合ずみのリフト: レールの かさなり・判定セルが レールの中(止まって戻れなくなる)・ほどいたときの ブロックの数
+      const rail = (l) => { const hh = l.h || 1, v = !!l.dy; return { x0: v ? l.x : Math.min(l.x, l.x + l.dx), y0: v ? Math.min(l.y, l.y + l.dy) : l.y, x1: (v ? l.x + l.w : Math.max(l.x, l.x + l.dx) + l.w) - 1, y1: (v ? Math.max(l.y, l.y + l.dy) + hh : l.y + hh) - 1 }; };
+      const ms = d.lifts.map((l, i) => ({ l, i, r: rail(l) })).filter(o => o.l.merged);
+      ms.forEach((a, k) => { for (let q = k + 1; q < ms.length; q++) { const b = ms[q]; if (a.r.x0 <= b.r.x1 && a.r.x1 >= b.r.x0 && a.r.y0 <= b.r.y1 && a.r.y1 >= b.r.y0) out.push('結合ずみのリフト' + (a.i + 1) + 'と' + (b.i + 1) + 'のレールが重なっています（遊ぶ人の結合では禁止されている形です）'); } });
+      ms.forEach(o => { const n = (o.r.x1 - o.r.x0 + 1) * (o.r.y1 - o.r.y0 + 1); if (n > 48 && !o.l.fixed) out.push('結合ずみのリフト' + (o.i + 1) + 'を ほどくと、ブロックが' + n + 'こ出ます（ほどけてよいなら、そのままでOK）'); if (o.l.ctl >= 0 && d.judges.some(j => j[4] === o.l.ctl && j[0] >= o.r.x0 && j[0] <= o.r.x1 && j[1] >= o.r.y0 && j[1] <= o.r.y1 && o.l.judge !== false)) out.push('結合ずみのリフト' + (o.i + 1) + 'を動かす判定セルが、自分のレールの中にあります（足場が離れると止まって戻れなくなることがあります）'); });
+    }
     d.judges.forEach(j => { if (!d.doors.some(q => q[3] === j[4]) && !d.lifts.some(l => l.ctl === j[4])) out.push('判定セル（' + j[4] + '）に、同じ番号の扉がありません'); });
     d.switches.forEach(s => { if (!d.doors.some(q => q[3] === s[2])) out.push('スイッチ' + s[2] + 'に、同じ色の扉がありません'); });
     d.doors.forEach(q => { if (!d.switches.some(s => s[2] === q[3]) && !d.judges.some(j => j[4] === q[3])) out.push('扉' + q[3] + 'を開けるスイッチ・判定セルがありません'); });
