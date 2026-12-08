@@ -17,7 +17,7 @@
   ];
   const GLASS = 5, LIFTB = 6; // LIFTB = リフトブロックの いろ(試験実装。ステージに おくときは、いろ6の ブロック)
   let LIFT_MODE = /[?&]liftmode=A/i.test(location.search) ? 'A' : 'B', LIFT_FORCED = /[?&]liftmode=/i.test(location.search); // 結合リフトが ブロックに ふれたとき: B(ふつう)=おして はこぶ・もろいものは つぶす(ステージの リフトと おなじ) / A=とまる(おさない・つぶさない)
-  let LIFT_RULE = ((/[?&]liftrule=(purple|core|free)/i.exec(location.search) || [])[1] || '').toLowerCase(), LIFTJ = /[?&]liftjudge=0/.test(location.search) ? 0 : (/[?&]liftjudge=1/.test(location.search) ? 1 : null); // 結合のルール(purple/core/free)と、判定セルが リフトの あしばを「ブロックが ある」と かぞえるか(0=かぞえない)
+  let LIFT_RULE = ((/[?&]liftrule=(purple|core|free)/i.exec(location.search) || [])[1] || '').toLowerCase(), LIFTJ = /[?&]liftjudge=0/.test(location.search) ? 0 : (/[?&]liftjudge=(1|all)/.test(location.search) ? 1 : null); // 結合のルール(purple/core/free)と、判定セルが リフトの あしばを「ブロックが ある」と かぞえるか(0=かぞえない)
   const liftRule = () => LIFT_RULE || (G.level && G.level.liftrule) || 'free', liftJudge = () => LIFTJ !== null ? !!LIFTJ : !(G.level && G.level.liftjudge === false);
   const liftMode = () => (!LIFT_FORCED && G.level && G.level.liftmode) || LIFT_MODE; // URLや開発用の指定が なければ、ステージごとの きめ(level.liftmode)を つかう
   const TABS = [{ id: 'home', name: 'ホーム' }, { id: 'cell', name: 'セル' }, { id: 'data', name: 'データ' }, { id: 'view', name: '表示' }];
@@ -1629,7 +1629,7 @@
   function heroOn(j) { const p = G.p; return !p.dead && p.ground && Math.floor((p.x + p.w / 2) / T) === j.x && Math.floor((p.y + p.h - 1) / T) === j.y; }
   // リフトの あしば(結合リフト)は ブロック表の そとに ある。あしばの まんなかが ある マスは、「そのいろの ブロックが ある」と かぞえる(ステージごとに オフにもできる)
   // ステージの liftjudge:'all'(か ?lj=all)なら、ふつうの リフトの あしばも 判定セルに かぞえる(変換ずみの リフトも)
-  const liftJudgeAll = () => /[?&]lj=all/.test(location.search) || !!(G.level && G.level.liftjudge === 'all');
+  const liftJudgeAll = () => /[?&](lj|liftjudge)=all/.test(location.search) || !!(G.level && G.level.liftjudge === 'all');
   function liftOcc(jx, jy) { if (!liftJudge()) return null; const cx = jx * T + 8, cy = jy * T + 8; const all = liftJudgeAll(); for (const L of G.lifts) if (!L.cargo && (L.cmb || all) && L.judge !== false && liftOn(L) && cx >= L.x && cx < L.x + L.w && cy >= L.y && cy < L.y + L.h) return L; return null; }
   function judgeOn(j) {
     if (!inb(j.x, j.y)) return false;
