@@ -1284,9 +1284,10 @@
     const nearest =(n, pool, skipUsed) => { let best = null, bd = 1e9; for (const q of pool) { if ((skipUsed && used.has(q)) || q.t !== n.t || q.c !== n.c) continue; const d = dist(q, n); if (d < bd) { bd = d; best = q; } } return best; };
     added.sort((a, b) => a.x - b.x || a.y - b.y);
     const rest = [];
-    for (const n of added) { const q = nearest(n, removed, true); if (q) { used.add(q); moves.push({ sx: q.x, sy: q.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'move' }); } else rest.push(n); }
+    const umI = lastOf(['unmerge']); // 結合の解除: リフトが もとの ブロックに もどるだけ。ほかの場所から もってきた ように 見せない
+    for (const n of added) { const q = umI ? null : nearest(n, removed, true); if (q) { used.add(q); moves.push({ sx: q.x, sy: q.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'move' }); } else rest.push(n); }
     const keep = [...S.values()];
-    for (const n of rest) { const q = nearest(n, keep, false); moves.push(q ? { sx: q.x, sy: q.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'copy' } : { sx: n.x, sy: n.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'pop' }); }
+    for (const n of rest) { const q = umI ? null : nearest(n, keep, false); moves.push(q ? { sx: q.x, sy: q.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'copy' } : { sx: n.x, sy: n.y, dx: n.x, dy: n.y, t: n.t, c: n.c, kind: 'pop' }); }
     const vanish = removed.filter((q) => !used.has(q)).map((v) => ({ x: v.x, y: v.y, t: v.t, c: v.c }));
     const ok = moves.length + recol.length + vanish.length <= 150; // 大きな変化は アニメなし(重くなるため)
     const F = { t: 0, total: 0, view, queue: null, moves: ok ? moves : [], recol: ok ? recol : [], vanish: ok ? vanish : [], hide: new Set(), rmap: new Map(), nfx: 0, band: null, drops: [], ff: null, lmap: new Map(), locks: [], areas: [], inset: null, split: null, zoom: null, tool: null };
