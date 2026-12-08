@@ -358,7 +358,7 @@
   }
   // 通常リフトを、結合リフトの しくみに そろえる(試験: ステージの liftunify か ?lu=1)。うごきかた・おしかた・判定・色は 以前と おなじ(legacy)。たて/よこ だけ 変換する(ななめは そのまま)
   let UNIFY_URL = /[?&]lu=1/.test(location.search);
-  function unifyLifts(ls) { if (!(UNIFY_URL || (G.level && G.level.liftunify))) return ls; return ls.map(l => (!l.merged && ((l.dx || 0) === 0) !== ((l.dy || 0) === 0)) ? Object.assign({}, l, { merged: true, fixed: true, push: true, judge: false, legacy: true }) : l); }
+  function unifyLifts(ls) { if (!(UNIFY_URL || (G.level && G.level.liftunify))) return ls; return ls.map(l => (!l.merged && ((l.dx || 0) === 0) !== ((l.dy || 0) === 0)) ? Object.assign({}, l, { merged: true, fixed: true, push: true, judge: liftJudgeAll() ? undefined : false, legacy: true }) : l); }
   const memoKey = (c) => [c.x0, c.y0, c.a, c.b, c.vert ? 1 : 0].join(',');
   const cmbCells = (c) => { const r = []; for (let y = c.y0; y < c.y0 + c.b; y++) for (let x = c.x0; x < c.x0 + c.a; x++) r.push([x, y]); return r; };
   function liftAt(L, t) { const s = .5 - .5 * Math.cos(2 * Math.PI * t / L.period); return { x: L.ax + (L.bx - L.ax) * s, y: L.ay + (L.by - L.ay) * s }; }
@@ -1628,7 +1628,9 @@
   // 「ある」は、じっさいにぶつかるブロック(フィルターで うすくなったブロックは「ない」)
   function heroOn(j) { const p = G.p; return !p.dead && p.ground && Math.floor((p.x + p.w / 2) / T) === j.x && Math.floor((p.y + p.h - 1) / T) === j.y; }
   // リフトの あしば(結合リフト)は ブロック表の そとに ある。あしばの まんなかが ある マスは、「そのいろの ブロックが ある」と かぞえる(ステージごとに オフにもできる)
-  function liftOcc(jx, jy) { if (!liftJudge()) return null; const cx = jx * T + 8, cy = jy * T + 8; for (const L of G.lifts) if (L.cmb && L.judge !== false && liftOn(L) && cx >= L.x && cx < L.x + L.w && cy >= L.y && cy < L.y + L.h) return L; return null; }
+  // ステージの liftjudge:'all'(か ?lj=all)なら、ふつうの リフトの あしばも 判定セルに かぞえる(変換ずみの リフトも)
+  const liftJudgeAll = () => /[?&]lj=all/.test(location.search) || !!(G.level && G.level.liftjudge === 'all');
+  function liftOcc(jx, jy) { if (!liftJudge()) return null; const cx = jx * T + 8, cy = jy * T + 8; const all = liftJudgeAll(); for (const L of G.lifts) if (!L.cargo && (L.cmb || all) && L.judge !== false && liftOn(L) && cx >= L.x && cx < L.x + L.w && cy >= L.y && cy < L.y + L.h) return L; return null; }
   function judgeOn(j) {
     if (!inb(j.x, j.y)) return false;
     const t = G.front[j.y][j.x], real = isBlockT(t) && blockVisible(j.x, j.y);
