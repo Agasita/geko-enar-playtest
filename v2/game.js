@@ -1656,7 +1656,7 @@
   // ===== 更新 =====
   function update(dt) {
     if (G.mode !== 'play') return;
-    if (G.edit.on) { G.frame++; G.shake = 0; return; } // 編集中は、判定セルも扉も うごかさない(結果は、編集を終えてから)
+    if (G.edit.on) { G.frame++; G.shake = 0; editAutoScroll(dt); return; } // 編集中は、判定セルも扉も うごかさない(結果は、編集を終えてから)
     if (G.hitstop > 0) { G.hitstop -= dt; return; }
     GameInput.begin(); // ヒットストップ中に とどいた入力も、ここで ゲーム内フレームの 順に はんえいされる
     G.frame++; G.t += dt; if (G.zoomT > 0) G.zoomT = Math.max(0, G.zoomT - dt);
@@ -2263,7 +2263,7 @@
       if (e.code === 'BracketLeft' || e.code === 'BracketRight') { const tabs = UI.tabsOf(); const i = tabs.indexOf(E.tab); UI.pickTab(tabs[(i + (e.code === 'BracketRight' ? 1 : tabs.length - 1)) % tabs.length]); return; }
       const n = parseInt(e.key, 10); if (n >= 1 && n <= 9) { const list = UI.toolsOfTab(E.tab); if (list[n - 1]) UI.pickTool(list[n - 1].id); return; }
       const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] }[e.code];
-      if (mv) { e.preventDefault(); E.cursor = [clamp(E.cursor[0] + mv[0], 0, G.level.w - 1), clamp(E.cursor[1] + mv[1], 0, G.level.h - 1)]; E.hover = null; return; }
+      if (mv) { e.preventDefault(); E.cursor = [clamp(E.cursor[0] + mv[0], 0, G.level.w - 1), clamp(E.cursor[1] + mv[1], 0, G.level.h - 1)]; E.hover = null; kbMoved = true; return; }
       if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); kbSpace(); }
       return;
     }
@@ -2293,7 +2293,23 @@
     const px = (e.clientX - r.left) / s + Math.round(G.cam.x), py = (e.clientY - r.top) / s + Math.round(G.cam.y);
     return { px, py, tx: clamp(Math.floor(px / T), 0, G.level.w - 1), ty: clamp(Math.floor(py / T), 0, G.level.h - 1) };
   }
-  let dragging = false, panLast = null, tapMode = false;
+  let dragging = false, panLast = null, tapMode = false, dragEv = null, kbMoved = false;
+  // なおす中: はんいを ドラッグして 画面の ふち(や 外)に ちかづくと、画面が おいかけて スクロールする。キーボードの カーソルが 画面の そとへ いくときも おいかける
+  function editAutoScroll(dt) {
+    const E = G.edit, pb = panBounds(); let moved = false;
+    if (dragging && dragEv && !panLast) {
+      const r = cv.getBoundingClientRect(), s = r.width / W, px = (dragEv.clientX - r.left) / s, py = (dragEv.clientY - r.top) / s, M = 22, sp = 150;
+      const f = (v, max) => v < M ? -Math.min(2, (M - v) / M) : v > max - M ? Math.min(2, (v - (max - M)) / M) : 0;
+      const dx = f(px, W) * sp * dt, dy = f(py, H) * sp * dt;
+      if (dx || dy) { const nx = clamp(G.cam.x + dx, pb.lx, pb.hx), ny = clamp(G.cam.y + dy, pb.ly, pb.hy); if (nx !== G.cam.x || ny !== G.cam.y) { G.cam.x = nx; G.cam.y = ny; moved = true; } }
+      if (moved) { const w = toWorld(dragEv); E.hover = [w.tx, w.ty]; E.cursor = [w.tx, w.ty]; if (E.sel) { E.sel.x1 = w.tx; E.sel.y1 = w.ty; } }
+    }
+    if (kbMoved && E.cursor) {
+      const cx = E.cursor[0] * T, cy = E.cursor[1] * T, m = T, k = Math.min(1, dt * 12);
+      const tx = clamp(cx - m < G.cam.x ? cx - m : (cx + T + m > G.cam.x + W ? cx + T + m - W : G.cam.x), pb.lx, pb.hx), ty = clamp(cy - m < G.cam.y ? cy - m : (cy + T + m > G.cam.y + H ? cy + T + m - H : G.cam.y), pb.ly, pb.hy);
+      if (Math.abs(tx - G.cam.x) < .5 && Math.abs(ty - G.cam.y) < .5) { G.cam.x = tx; G.cam.y = ty; kbMoved = false; } else { G.cam.x += (tx - G.cam.x) * k; G.cam.y += (ty - G.cam.y) * k; }
+    }
+  }
   const RING = !!DEMO || /[?&]ring=(1|menu)/.test(location.search); // 体験版は 右クリックメニューふう(長押し)で かためる。 // 試験: なおすコマンドを リングコマンドにして、画面ながおしで よびだす。ダブルタップで 手(画面いどう)を きりかえる
   let downInfo = null, lastTap = { t: 0, x: 0, y: 0 }, pendTap = null;
   const cancelPend = () => { if (pendTap) { clearTimeout(pendTap); pendTap = null; } };
@@ -2302,14 +2318,14 @@
     audio(); if (G.mode !== 'play' || !G.edit.on) return; e.preventDefault(); cv.setPointerCapture(e.pointerId); if (RING) cancelPend();
     const E = G.edit, w = toWorld(e);
     if (E.pan) { panLast = { x: e.clientX, y: e.clientY }; return; }
-    E.kb = null; E.cursor = [w.tx, w.ty]; E.hover = [w.tx, w.ty];
+    E.kb = null; E.cursor = [w.tx, w.ty]; E.hover = [w.tx, w.ty]; dragEv = e;
     if (wantsRect()) { dragging = true; tapMode = false; E.sel = { x0: w.tx, y0: w.ty, x1: w.tx, y1: w.ty }; }
     else { dragging = true; tapMode = true; E.sel = null; }
   });
   cv.addEventListener('pointermove', (e) => {
     const E = G.edit; if (G.mode !== 'play' || !E.on) return;
     if (panLast) { const s = cv.getBoundingClientRect().width / W; const pb = panBounds(); G.cam.x = clamp(G.cam.x - (e.clientX - panLast.x) / s, pb.lx, pb.hx); G.cam.y = clamp(G.cam.y - (e.clientY - panLast.y) / s, pb.ly, pb.hy); panLast = { x: e.clientX, y: e.clientY }; return; }
-    const w = toWorld(e); E.hover = [w.tx, w.ty]; if (!dragging) { E.cursor = [w.tx, w.ty]; return; }
+    dragEv = e; const w = toWorld(e); E.hover = [w.tx, w.ty]; if (!dragging) { E.cursor = [w.tx, w.ty]; return; }
     if (E.sel) { E.sel.x1 = w.tx; E.sel.y1 = w.ty; }
   });
   const endDrag = (e) => {
@@ -2324,7 +2340,7 @@
       lastTap = { t: n, x: e.clientX, y: e.clientY };
     }
     if (panLast) { panLast = null; return; }
-    if (!dragging) return; dragging = false;
+    if (!dragging) return; dragging = false; dragEv = null;
     const tm = tapMode; tapMode = false;
     const fin = () => { pendTap = null; if (tm) { const h = E.hover; if (h) onTap(h[0], h[1]); return; } if (!E.sel) return; const r = normRect(E.sel); E.sel = null; onRectDone(r); };
     if (RING && tap) { cancelPend(); pendTap = setTimeout(fin, 300); } else fin();
