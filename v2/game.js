@@ -2348,7 +2348,7 @@
   // ---- リングコマンド(聖剣2ふう): ながおしで わっかが ひらく。ゆびを 目あての方向へ うごかして はなすと えらべる ----
   const Ring = (function () {
     const el = document.createElement('div'); el.id = 'ring'; el.className = 'hide'; document.body.append(el);
-    let items = [], mainItems = [], sx = 0, sy = 0, hi = -1, held = false, cx0 = 0, cy0 = 0, subOf = null;
+    let items = [], mainItems = [], sx = 0, sy = 0, hi = -1, held = false, cx0 = 0, cy0 = 0, subOf = null; let armed = false; // メニューを ひらいた指を はなすまで(はなした直後の 合成クリックも ふくめて)押しても はんのうしない。はなしたあと あらためて 押したときだけ ゆうこう
     const E = () => G.edit;
     // ?ring=menu なら、パソコンの右クリックメニューのような たてならびにする(くらべるため)
     const MENU = !!DEMO || /[?&]ring=menu/.test(location.search);
@@ -2369,7 +2369,7 @@
       items.push({ label: 'おわる', icon: 'done', sub: '', run: () => setEdit(false) });
     }
     function open(x, y) {
-      build(); sx = x; sy = y; hi = -1; held = true; subOf = null; el.innerHTML = '';
+      build(); sx = x; sy = y; hi = -1; held = true; armed = false; subOf = null; el.innerHTML = '';
       const n = items.length, R = n <= 6 ? 86 : n <= 9 ? 108 : n <= 11 ? 130 : 165, m = R + 46;
       cx0 = Math.max(Math.min(x, innerWidth - m), Math.min(m, innerWidth / 2)); cy0 = Math.max(Math.min(y, innerHeight - m), Math.min(m, innerHeight / 2));
       mainItems = items; layout(x, y);
@@ -2384,7 +2384,7 @@
         if (anchor) { left = anchor.right + 6; if (left + W > innerWidth - 4) left = Math.max(4, anchor.left - W - 6); top = Math.max(4, Math.min(anchor.top, innerHeight - H - 4)); }
         else { left = Math.max(4, Math.min(x, innerWidth - W - 4)); top = Math.max(4, Math.min(y, innerHeight - H - 4)); }
         col.style.left = left + 'px'; col.style.top = top + 'px'; col.style.width = W + 'px';
-        items.forEach((it, i) => { const b = document.createElement('button'); b.className = 'ri mi' + (it.cur ? ' cur' : ''); b.dataset.i = i; fill(b, it); b.onclick = () => pick(it); it.el = b; col.append(b); });
+        items.forEach((it, i) => { const b = document.createElement('button'); b.className = 'ri mi' + (it.cur ? ' cur' : ''); b.dataset.i = i; fill(b, it); b.onclick = (ev) => { if (!armed && ev.detail !== 0) return; pick(it); }; it.el = b; col.append(b); });
         el.append(col);
         return;
       }
@@ -2393,7 +2393,7 @@
       items.forEach((it, i) => {
         const a = -Math.PI / 2 + i * 2 * Math.PI / n; it.a = a;
         const b = document.createElement('button'); b.className = 'ri' + (it.cur ? ' cur' : ''); b.style.left = cx + 'px'; b.style.top = cy + 'px'; b.style.setProperty('--x', Math.round(Math.cos(a) * R) + 'px'); b.style.setProperty('--y', Math.round(Math.sin(a) * R) + 'px'); b.style.transitionDelay = (i * 22) + 'ms';
-        fill(b, it); b.onclick = () => pick(it); it.el = b; el.append(b);
+        fill(b, it); b.onclick = (ev) => { if (!armed && ev.detail !== 0) return; pick(it); }; it.el = b; el.append(b);
       });
     }
     function fill(b, it) {
@@ -2423,6 +2423,7 @@
     }
     function close() { held = false; subOf = null; el.className = 'hide'; el.innerHTML = ''; items = []; }
     function release() { if (!held) return; held = false; hi = -1; items.forEach(it => it.el && it.el.classList.remove('hi')); el.classList.remove('held'); } // ひらいたときの指が はなれるまでは、えらべない(すべって ふれても はんのうしない)
+    el.addEventListener('pointerdown', () => { if (!held) armed = true; }, true);
     el.addEventListener('pointerdown', (e) => { if (e.target === el || e.target.classList.contains('ring-disc')) close(); });
     return { open, move, release, close, get isOpen() { return !el.classList.contains('hide'); } };
   })();
