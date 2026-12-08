@@ -153,7 +153,7 @@
 </div>
 <script>
 // まいかいあたらしいファイルを読み込む（スマホで古いキャッシュがのこらないように）。じゅんばんどおりに実ぎょうされる。
-(function () { var t = Date.now(); ['sprites.js', 'base_tile.js', 'levels.js'].concat(/[?&]uc=1/.test(location.search) ? ['levels_uc.js'] : []).concat(/[?&]lf=1/.test(location.search) ? ['levels_lf.js'] : []).concat(/[?&]pz=1/.test(location.search) ? ['levels_pz.js'] : []).concat(/[?&]th=1/.test(location.search) ? ['levels_th.js'] : []).concat(/[?&]ky=1/.test(location.search) ? ['levels_ky.js'] : []).concat(/[?&]il=1/.test(location.search) ? ['levels_il.js'] : []).concat(['gfx_snes.js', 'gfx_excel.js', 'gfx_enar32.js', 'gfx_mine.js', 'music_data.js', 'music.js', 'input.js', 'fx/fx_core.js', 'fx/fx_presets.js', 'look.js']).concat(/[?&]skin=(xl|as)/.test(location.search) ? ['font_dot.js'] : []).concat(['ui_skin.js', 'game.js']).forEach(function (f) { document.write('<script src="' + f + '?t=' + t + '"><\/script>'); }); })();
+(function () { var t = Date.now(); ['sprites.js', 'base_tile.js', 'levels.js'].concat(/[?&]uc=1/.test(location.search) ? ['levels_uc.js'] : []).concat(/[?&]lf=1/.test(location.search) ? ['levels_lf.js'] : []).concat(/[?&]pz=1/.test(location.search) ? ['levels_pz.js'] : []).concat(/[?&]th=1/.test(location.search) ? ['levels_th.js'] : []).concat(/[?&]ky=1/.test(location.search) ? ['levels_ky.js'] : []).concat(/[?&]il=1/.test(location.search) ? ['levels_il.js'] : []).concat(/[?&]lab=1/.test(location.search) ? ['levels_lab.js'] : []).concat(['gfx_snes.js', 'gfx_excel.js', 'gfx_enar32.js', 'gfx_mine.js', 'music_data.js', 'music.js', 'input.js', 'fx/fx_core.js', 'fx/fx_presets.js', 'look.js']).concat(/[?&]skin=(xl|as)/.test(location.search) ? ['font_dot.js'] : []).concat(['ui_skin.js', 'game.js']).forEach(function (f) { document.write('<script src="' + f + '?t=' + t + '"><\/script>'); }); })();
 </script>
 
 <div id="opt-prev" class="hide" role="dialog" aria-label="プレビュー"><iframe id="opt-prev-fr" title="せっていの プレビュー"></iframe><button id="opt-prev-close" class="big">プレビューを とじる</button></div>
@@ -183,7 +183,7 @@
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); }, q = new URLSearchParams(location.search), KEY = 'geko-enar-opts';
-  var KEYS = ['uc', 'pz', 'lf', 'th', 'ky', 'il', 'lu', 'liftmode', 'liftrule', 'liftjudge', 'ring', 'gfx', 'hero', 'ui', 'mine', 'ts', 'blocks', 'brown', 'steel', 'lava', 'ice', 'fx', 'look', 'skin', 'dev'];
+  var KEYS = ['uc', 'pz', 'lf', 'th', 'ky', 'il', 'lab', 'lu', 'liftmode', 'liftrule', 'liftjudge', 'ring', 'gfx', 'hero', 'ui', 'mine', 'ts', 'blocks', 'brown', 'steel', 'lava', 'ice', 'fx', 'look', 'skin', 'dev'];
   var cur = {}; KEYS.forEach(function (k) { if (q.has(k)) cur[k] = q.get(k); });
   var sel = {}; KEYS.forEach(function (k) { sel[k] = cur[k] || ''; });
   // 1つえらぶ(ラジオ) / チェック
@@ -191,9 +191,9 @@
   function checks(box, list) { var el = $(box); el.innerHTML = ''; list.forEach(function (it) { var l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!sel[it[0]]; c.onchange = function () { sel[it[0]] = c.checked ? it[2] : ''; now(); }; l.append(c, ' ' + it[1]); el.append(l); }); }
   function now() { var a = []; KEYS.forEach(function (k) { if (sel[k]) a.push(k + '=' + sel[k]); }); $('#o-now').textContent = 'いまの えらび：' + (a.length ? a.join('  ') : '（ぜんぶ ふつう）'); }
   function build() {
-    radios('#o-set', 'set', [['', '通常（54面）'], ['uc', 'ユースケース60案（U01〜U60）'], ['pz', 'パズル検証13面（P01〜P13）'], ['lf', 'リフト試験8面（LF-1〜LF-8・結合リフト）'], ['th', '考えて解くパズル試作（TH-01〜）'], ['ky', 'カギのテスト4面（KY-1〜KY-4）'], ['il', 'はじめから結合ずみのリフト試験6面（IL-1〜IL-6）']]);
+    radios('#o-set', 'set', [['', '通常（54面）'], ['uc', 'ユースケース60案（U01〜U60）'], ['pz', 'パズル検証13面（P01〜P13）'], ['lf', 'リフト試験8面（LF-1〜LF-8・結合リフト）'], ['th', '考えて解くパズル試作（TH-01〜）'], ['ky', 'カギのテスト4面（KY-1〜KY-4）'], ['il', 'はじめから結合ずみのリフト試験6面（IL-1〜IL-6）'], ['lab', 'ひながた（全機能・全てきの見本1面。ステージ作りの雛形）']]);
     // ステージセットは uc / pz の どちらか
-    var setEl = $('#o-set'); setEl.querySelectorAll('input').forEach(function (r, i) { r.checked = i === 0 ? (!sel.uc && !sel.pz && !sel.lf && !sel.th && !sel.ky && !sel.il) : i === 1 ? !!sel.uc : i === 2 ? !!sel.pz : i === 3 ? !!sel.lf : i === 4 ? !!sel.th : i === 5 ? !!sel.ky : !!sel.il; r.onchange = function () { sel.uc = i === 1 ? '1' : ''; sel.pz = i === 2 ? '1' : ''; sel.lf = i === 3 ? '1' : ''; sel.th = i === 4 ? '1' : ''; sel.ky = i === 5 ? '1' : ''; sel.il = i === 6 ? '1' : ''; now(); }; });
+    var setEl = $('#o-set'); setEl.querySelectorAll('input').forEach(function (r, i) { r.checked = i === 0 ? (!sel.uc && !sel.pz && !sel.lf && !sel.th && !sel.ky && !sel.il && !sel.lab) : i === 1 ? !!sel.uc : i === 2 ? !!sel.pz : i === 3 ? !!sel.lf : i === 4 ? !!sel.th : i === 5 ? !!sel.ky : i === 6 ? !!sel.il : !!sel.lab; r.onchange = function () { sel.uc = i === 1 ? '1' : ''; sel.pz = i === 2 ? '1' : ''; sel.lf = i === 3 ? '1' : ''; sel.th = i === 4 ? '1' : ''; sel.ky = i === 5 ? '1' : ''; sel.il = i === 6 ? '1' : ''; sel.lab = i === 7 ? '1' : ''; now(); }; });
     radios('#o-liftmode', 'liftmode', [['', 'ステージごとの きめ（ふつうは おして はこぶ。試験面は とまる）'], ['A', 'いつも とまる（おさない）'], ['B', 'いつも おして はこぶ']]);
     radios('#o-liftrule', 'liftrule', [['', 'ステージごとの きめ'], ['purple', '紫のブロックだけ'], ['core', 'コア＋おなじブロック'], ['free', 'おなじブロックなら なんでも']]);
     radios('#o-liftjudge', 'liftjudge', [['', 'ステージごとの きめ（ふつうは かぞえる）'], ['1', '結合リフトだけ かぞえる'], ['all', '通常のリフトも かぞえる'], ['0', 'かぞえない']]);
