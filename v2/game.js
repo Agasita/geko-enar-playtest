@@ -175,33 +175,34 @@
   };
 
   // ===== 「なおす」演出の 効果音(単純な ピコ音より 道具ごとに つくりわけ)。音の高さは 音階にのせる =====
+  const EV = 2.6; // 「なおす」演出の 音量ばいりつ(もとの音が小さかったので)
   function band(dur, f0, f1, vol, q) { // 帯域ノイズを スイープ(すっと はしる「しゅっ」)
     const a = audio(); if (!a || muted) return;
     const n = Math.max(1, Math.floor(a.sampleRate * dur)), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (vr() * 2 - 1) * Math.sin(Math.PI * Math.min(1, i / n * 1.15));
     const sr = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime;
     f.type = 'bandpass'; f.Q.value = q || 4; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(60, f1), t + dur);
-    g.gain.value = vol || .06; sr.buffer = b; sr.connect(f); f.connect(g); g.connect(out(a)); sr.start(t);
+    g.gain.value = (vol || .06) * EV; sr.buffer = b; sr.connect(f); f.connect(g); g.connect(out(a)); sr.start(t);
   }
-  function tick(f, vol) { tone(f, f * .55, .03, 'square', vol || .04, 1); noise(.02, (vol || .04) * .6); } // 「カチッ」
+  function tick(f, vol) { tone(f, f * .55, .03, 'square', (vol || .04) * EV, 1); noise(.02, (vol || .04) * .6 * EV); } // 「カチッ」
   const PENT = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
   const EFX = {
     land(i, pop) { const m = Math.pow(2, PENT[i % PENT.length] / 12); // ならんだ ブロックが ひとつずつ ついて、ドレミ(ペンタトニック)と のぼっていく
-      if (pop) { tone(480 * m, 900 * m, .07, 'sine', .05, 1); return; }
-      tone(330 * m, 300 * m, .09, 'triangle', .06, 1); tone(660 * m, 640 * m, .05, 'sine', .025, 1); noise(.025, .025); },
+      if (pop) { tone(480 * m, 900 * m, .07, 'sine', .05 * EV, 1); return; }
+      tone(330 * m, 300 * m, .09, 'triangle', .06 * EV, 1); tone(660 * m, 640 * m, .05, 'sine', .025 * EV, 1); noise(.025, .025 * EV); },
     sortStart(dir) { if (dir === 'L' || dir === 'U') band(.32, 2200, 450, .07, 3); else band(.32, 450, 2200, .07, 3); },
     flip() { band(.14, 900, 2400, .05, 5); tick(1500, .035); setTimeout(() => tick(1100, .035), 90); },
     paintStart() { band(.1, 3200, 1400, .035, 6); },
-    paintHit(c) { const m = Math.pow(2, PENT[(c | 0) % PENT.length] / 12); tone(900 * m, 380 * m, .09, 'sine', .06, 1); setTimeout(() => tone(500 * m, 1100 * m, .06, 'sine', .03, 1), 40); },
-    lock() { tick(2600, .045); setTimeout(() => { tone(1100, 760, .08, 'square', .035, 1); tone(2200, 1500, .05, 'sine', .02, 1); }, 55); },
-    unlock() { tone(700, 1500, .09, 'triangle', .04, 1); setTimeout(() => tick(3000, .03), 70); },
-    merge(add) { if (add) { tone(260, 820, .13, 'triangle', .06, 1); setTimeout(() => { tick(1400, .045); tone(1320, 1320, .16, 'sine', .035, 1); }, 110); } else { tone(900, 260, .14, 'triangle', .06, 1); setTimeout(() => { noise(.05, .04); tone(520, 700, .06, 'sine', .03, 1); }, 120); } },
-    vanish() { noise(.12, .04); tone(520, 110, .14, 'sine', .05, 1); },
-    print() { for (let i = 0; i < 4; i++) setTimeout(() => tick(1700 + i * 120, .03), i * 55); setTimeout(() => tone(1760, 1760, .2, 'sine', .04, 1), 240); },
-    filter() { [0, 4, 7, 12].forEach((k, i) => setTimeout(() => tone(520 * Math.pow(2, k / 12), 520 * Math.pow(2, k / 12), .14, 'sine', .035, 1), i * 45)); },
-    zoom() { band(.3, 300, 1800, .05, 3); tone(180, 360, .3, 'sine', .04, 1); },
+    paintHit(c) { const m = Math.pow(2, PENT[(c | 0) % PENT.length] / 12); tone(900 * m, 380 * m, .09, 'sine', .06 * EV, 1); setTimeout(() => tone(500 * m, 1100 * m, .06, 'sine', .03 * EV, 1), 40); },
+    lock() { tick(2600, .045); setTimeout(() => { tone(1100, 760, .08, 'square', .035 * EV, 1); tone(2200, 1500, .05, 'sine', .02 * EV, 1); }, 55); },
+    unlock() { tone(700, 1500, .09, 'triangle', .04 * EV, 1); setTimeout(() => tick(3000, .03), 70); },
+    merge(add) { if (add) { tone(260, 820, .13, 'triangle', .06 * EV, 1); setTimeout(() => { tick(1400, .045); tone(1320, 1320, .16, 'sine', .035 * EV, 1); }, 110); } else { tone(900, 260, .14, 'triangle', .06 * EV, 1); setTimeout(() => { noise(.05, .04 * EV); tone(520, 700, .06, 'sine', .03 * EV, 1); }, 120); } },
+    vanish() { noise(.12, .04 * EV); tone(520, 110, .14, 'sine', .05 * EV, 1); },
+    print() { for (let i = 0; i < 4; i++) setTimeout(() => tick(1700 + i * 120, .03), i * 55); setTimeout(() => tone(1760, 1760, .2, 'sine', .04 * EV, 1), 240); },
+    filter() { [0, 4, 7, 12].forEach((k, i) => setTimeout(() => tone(520 * Math.pow(2, k / 12), 520 * Math.pow(2, k / 12), .14, 'sine', .035 * EV, 1), i * 45)); },
+    zoom() { band(.3, 300, 1800, .05, 3); tone(180, 360, .3, 'sine', .04 * EV, 1); },
     split() { band(.12, 3500, 600, .06, 5); setTimeout(() => tick(900, .04), 80); },
-    peek() { tone(420, 840, .08, 'sine', .05, 1); setTimeout(() => tone(1260, 1260, .14, 'sine', .03, 1), 70); },
+    peek() { tone(420, 840, .08, 'sine', .05 * EV, 1); setTimeout(() => tone(1260, 1260, .14, 'sine', .03 * EV, 1), 70); },
   };
   // ===== 演出モジュール(fx/fx_core.js)との つなぎ。?fx=1 のときだけ 有効(PoC)。ゲームの判定には さわらず、見た目・音だけを 出す =====
   const FXON = !!window.FX && /[?&]fx=1/.test(location.search);
