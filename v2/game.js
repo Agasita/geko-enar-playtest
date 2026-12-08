@@ -174,6 +174,35 @@
     freeze() { tone(900, 300, .25, 'triangle', .06); }, stage() { BGM.jingle('stage'); },
   };
 
+  // ===== 「なおす」演出の 効果音(単純な ピコ音より 道具ごとに つくりわけ)。音の高さは 音階にのせる =====
+  function band(dur, f0, f1, vol, q) { // 帯域ノイズを スイープ(すっと はしる「しゅっ」)
+    const a = audio(); if (!a || muted) return;
+    const n = Math.max(1, Math.floor(a.sampleRate * dur)), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (vr() * 2 - 1) * Math.sin(Math.PI * Math.min(1, i / n * 1.15));
+    const sr = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime;
+    f.type = 'bandpass'; f.Q.value = q || 4; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(60, f1), t + dur);
+    g.gain.value = vol || .06; sr.buffer = b; sr.connect(f); f.connect(g); g.connect(out(a)); sr.start(t);
+  }
+  function tick(f, vol) { tone(f, f * .55, .03, 'square', vol || .04, 1); noise(.02, (vol || .04) * .6); } // 「カチッ」
+  const PENT = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+  const EFX = {
+    land(i, pop) { const m = Math.pow(2, PENT[i % PENT.length] / 12); // ならんだ ブロックが ひとつずつ ついて、ドレミ(ペンタトニック)と のぼっていく
+      if (pop) { tone(480 * m, 900 * m, .07, 'sine', .05, 1); return; }
+      tone(330 * m, 300 * m, .09, 'triangle', .06, 1); tone(660 * m, 640 * m, .05, 'sine', .025, 1); noise(.025, .025); },
+    sortStart(dir) { if (dir === 'L' || dir === 'U') band(.32, 2200, 450, .07, 3); else band(.32, 450, 2200, .07, 3); },
+    flip() { band(.14, 900, 2400, .05, 5); tick(1500, .035); setTimeout(() => tick(1100, .035), 90); },
+    paintStart() { band(.1, 3200, 1400, .035, 6); },
+    paintHit(c) { const m = Math.pow(2, PENT[(c | 0) % PENT.length] / 12); tone(900 * m, 380 * m, .09, 'sine', .06, 1); setTimeout(() => tone(500 * m, 1100 * m, .06, 'sine', .03, 1), 40); },
+    lock() { tick(2600, .045); setTimeout(() => { tone(1100, 760, .08, 'square', .035, 1); tone(2200, 1500, .05, 'sine', .02, 1); }, 55); },
+    unlock() { tone(700, 1500, .09, 'triangle', .04, 1); setTimeout(() => tick(3000, .03), 70); },
+    merge(add) { if (add) { tone(260, 820, .13, 'triangle', .06, 1); setTimeout(() => { tick(1400, .045); tone(1320, 1320, .16, 'sine', .035, 1); }, 110); } else { tone(900, 260, .14, 'triangle', .06, 1); setTimeout(() => { noise(.05, .04); tone(520, 700, .06, 'sine', .03, 1); }, 120); } },
+    vanish() { noise(.12, .04); tone(520, 110, .14, 'sine', .05, 1); },
+    print() { for (let i = 0; i < 4; i++) setTimeout(() => tick(1700 + i * 120, .03), i * 55); setTimeout(() => tone(1760, 1760, .2, 'sine', .04, 1), 240); },
+    filter() { [0, 4, 7, 12].forEach((k, i) => setTimeout(() => tone(520 * Math.pow(2, k / 12), 520 * Math.pow(2, k / 12), .14, 'sine', .035, 1), i * 45)); },
+    zoom() { band(.3, 300, 1800, .05, 3); tone(180, 360, .3, 'sine', .04, 1); },
+    split() { band(.12, 3500, 600, .06, 5); setTimeout(() => tick(900, .04), 80); },
+    peek() { tone(420, 840, .08, 'sine', .05, 1); setTimeout(() => tone(1260, 1260, .14, 'sine', .03, 1), 70); },
+  };
   // ===== 演出モジュール(fx/fx_core.js)との つなぎ。?fx=1 のときだけ 有効(PoC)。ゲームの判定には さわらず、見た目・音だけを 出す =====
   const FXON = !!window.FX && /[?&]fx=1/.test(location.search);
   // ===== しあげレイヤー(look.js)。?look=1 のときだけ。影・光・きらめき(見た目だけ。判定・乱数・時間には さわらない) =====
@@ -1375,21 +1404,21 @@
     const pcx = G.p.x + 5, pcy = G.p.y + 7;
     if (F.cam) { let k = null; for (const c of F.cam) if (F.t >= c.t0) k = c; if (k) { const f = Math.min(1, dt * 9); G.cam.x += (k.x - G.cam.x) * f; G.cam.y += (k.y - G.cam.y) * f; } } // 起きている 場所を カメラが 追う
     if (!F.go) { F.go = true; // 道具ぜんたいの ひとつの 合図(はじまり)
-      if (F.tool === 'transform') fire('sheet.flip', pcx, pcy, '#70AD47', () => tone(500, 900, .18, 'triangle', .05));
-      if (F.band) fire('sheet.sort', (F.band.r.x0 + F.band.r.x1 + 1) * T / 2, (F.band.r.y0 + F.band.r.y1 + 1) * T / 2, '#70AD47', () => { tone(300, 650, .2, 'triangle', .05); noise(.12, .03); });
-      if (F.tool === 'painter' && F.drops.length) fire('sheet.paint', F.drops[0].from[0] * T + 8, F.drops[0].from[1] * T + 8, hexOf(F.drops[0].c1), () => { tone(700, 1000, .08, 'sine', .05); });
-      if (F.ff) fire('sheet.filter', pcx, pcy, F.ff.to === null ? '#ADB9CA' : hexOf(F.ff.to), () => { tone(600, 1100, .2, 'triangle', .05); });
-      if (F.zoom) fire('sheet.zoom', pcx, pcy, '#5B9BD5', () => { tone(300, 800, .25, 'triangle', .05); });
-      if (F.split) fire('sheet.split', G.cam.x + W / 2, G.cam.y + H / 2, '#F5C842', () => { tone(1200, 300, .18, 'square', .035); noise(.08, .03); });
-      for (const k of F.cmb || []) { const c = k.c, x = (c.x0 + c.a / 2) * T, y = (c.y0 + c.b / 2) * T; fire('block.merge', x, y, '#B79BE0', () => { spawnRing(x, y, 10, 50, '#B79BE0'); if (k.add) tone(500, 900, .12, 'triangle', .05); else tone(900, 400, .12, 'triangle', .05); }); }
-      if (F.inset) fire('sheet.peek', G.cam.x + W - 30, G.cam.y + 30, '#F5C842', () => { tone(500, 900, .12, 'sine', .05); });
+      if (F.tool === 'transform') fire('sheet.flip', pcx, pcy, '#70AD47', () => EFX.flip());
+      if (F.band) fire('sheet.sort', (F.band.r.x0 + F.band.r.x1 + 1) * T / 2, (F.band.r.y0 + F.band.r.y1 + 1) * T / 2, '#70AD47', () => EFX.sortStart(F.band.dir));
+      if (F.tool === 'painter' && F.drops.length) fire('sheet.paint', F.drops[0].from[0] * T + 8, F.drops[0].from[1] * T + 8, hexOf(F.drops[0].c1), () => EFX.paintStart());
+      if (F.ff) fire('sheet.filter', pcx, pcy, F.ff.to === null ? '#ADB9CA' : hexOf(F.ff.to), () => EFX.filter());
+      if (F.zoom) fire('sheet.zoom', pcx, pcy, '#5B9BD5', () => EFX.zoom());
+      if (F.split) fire('sheet.split', G.cam.x + W / 2, G.cam.y + H / 2, '#F5C842', () => EFX.split());
+      for (const k of F.cmb || []) { const c = k.c, x = (c.x0 + c.a / 2) * T, y = (c.y0 + c.b / 2) * T; fire('block.merge', x, y, '#B79BE0', () => { spawnRing(x, y, 10, 50, '#B79BE0'); EFX.merge(k.add); }); }
+      if (F.inset) fire('sheet.peek', G.cam.x + W - 30, G.cam.y + 30, '#F5C842', () => EFX.peek());
     }
-    for (const m of F.moves) if (!m.arr && F.t >= m.delay + m.dur) { m.arr = true; F.hide.delete(blkKey(m.dx, m.dy)); const x = m.dx * T + 8, y = m.dy * T + 8, hex = hexOf(m.c); fire('block.settle', x, y, hex, () => { spawnParts(x, y + 6, 4, hex, 40); if (snd()) SFX.place(); }); }
-    for (const r of F.recol) if (!r.fx && F.t >= r.delay) { r.fx = true; const x = r.x * T + 8, y = r.y * T + 8, hex = hexOf(r.c1); fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (snd()) SFX.place(); }); }
-    for (const l of F.lifts) if (!l.fx && F.t >= l.delay) { l.fx = true; const L = G.lifts[l.i], x = L.x + L.w / 2, y = L.y + L.h / 2, hex = hexOf(l.c1); fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (snd()) SFX.place(); }); }
-    for (const v of F.vanish) if (!v.fx && F.t >= v.delay) { v.fx = true; const x = v.x * T + 8, y = v.y * T + 8, hex = hexOf(v.c); fire('block.vanish', x, y, hex, () => { spawnParts(x, y, 7, hex, 60); SFX.hit(); }); }
-    for (const l of F.locks) if (!l.fx && F.t >= l.delay + l.dur * .55) { l.fx = true; const x = l.x * T + 8, y = l.y * T + 8; fire(l.add ? 'sheet.lock' : 'sheet.unlock', x, y, l.add ? '#F5C842' : '#9AA7C0', () => { spawnParts(x, y, 5, l.add ? '#F5C842' : '#C8D1E4', 40); if (snd()) tone(l.add ? 900 : 1300, l.add ? 500 : 800, .07, 'square', .03); }); }
-    for (const a of F.areas) if (!a.fx && F.t >= a.delay) { a.fx = true; const x = (a.r.x0 + a.r.x1 + 1) * T / 2, y = (a.r.y0 + a.r.y1 + 1) * T / 2; fire('sheet.print', x, y, '#5B9BD5', () => { spawnRing(x, y, 10, 50, '#5B9BD5'); tone(500, 1000, .15, 'triangle', .05); }); }
+    for (const m of F.moves) if (!m.arr && F.t >= m.delay + m.dur) { m.arr = true; F.hide.delete(blkKey(m.dx, m.dy)); const x = m.dx * T + 8, y = m.dy * T + 8, hex = hexOf(m.c); fire('block.settle', x, y, hex, () => { spawnParts(x, y + 6, 4, hex, 40); if (snd()) EFX.land(F.nl = (F.nl || 0) + 1, m.kind === 'pop'); }); }
+    for (const r of F.recol) if (!r.fx && F.t >= r.delay) { r.fx = true; const x = r.x * T + 8, y = r.y * T + 8, hex = hexOf(r.c1); fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (snd()) EFX.paintHit(r.c1); }); }
+    for (const l of F.lifts) if (!l.fx && F.t >= l.delay) { l.fx = true; const L = G.lifts[l.i], x = L.x + L.w / 2, y = L.y + L.h / 2, hex = hexOf(l.c1); fire('block.recolor', x, y, hex, () => { spawnRing(x, y, 8, 40, hex); if (snd()) EFX.paintHit(l.c1); }); }
+    for (const v of F.vanish) if (!v.fx && F.t >= v.delay) { v.fx = true; const x = v.x * T + 8, y = v.y * T + 8, hex = hexOf(v.c); fire('block.vanish', x, y, hex, () => { spawnParts(x, y, 7, hex, 60); if (snd()) EFX.vanish(); }); }
+    for (const l of F.locks) if (!l.fx && F.t >= l.delay + l.dur * .55) { l.fx = true; const x = l.x * T + 8, y = l.y * T + 8; fire(l.add ? 'sheet.lock' : 'sheet.unlock', x, y, l.add ? '#F5C842' : '#9AA7C0', () => { spawnParts(x, y, 5, l.add ? '#F5C842' : '#C8D1E4', 40); if (snd()) (l.add ? EFX.lock() : EFX.unlock()); }); }
+    for (const a of F.areas) if (!a.fx && F.t >= a.delay) { a.fx = true; const x = (a.r.x0 + a.r.x1 + 1) * T / 2, y = (a.r.y0 + a.r.y1 + 1) * T / 2; fire('sheet.print', x, y, '#5B9BD5', () => { spawnRing(x, y, 10, 50, '#5B9BD5'); EFX.print(); }); }
     if (F.t >= F.total) { const nx = F.queue && F.queue.shift(); if (nx) { nx.queue = F.queue; G.editFx = nx; for (const m of nx.moves) if (m.kind !== 'pop' && m.style === 'hop') fxEmit('block.depart', m.sx * T + 8, m.sy * T + 8, hexOf(m.c), () => {}, undefined); } else G.editFx = null; }
   }
   const easeOutCubic = (q) => 1 - Math.pow(1 - q, 3), easeOutBack = (q) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2); }, easeInOutCubic = (q) => q < .5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;
