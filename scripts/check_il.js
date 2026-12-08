@@ -46,6 +46,8 @@
       open('IL-5'); const p5 = G.lifts[0].period; r = tool('unmerge', { x0: 10, y0: 10, x1: 29, y1: 10 }); add('IL-5', '20マスを ほどける', r.ok, true);
       r = tool('merge', { x0: 10, y0: 10, x1: 29, y1: 10 }, { liftAxis: 'h', liftK: 3, liftStart: 'lo' }); add('IL-5', '20マスを 結合しなおせる', r.ok, true); add('IL-5', '周期 14 を ひきつぐ', G.lifts.find(q => q.cmb) && G.lifts.find(q => q.cmb).period, p5);
       r = tool('unmerge', { x0: 10, y0: 10, x1: 29, y1: 10 }); r = tool('merge', { x0: 10, y0: 10, x1: 28, y1: 10 }, { liftAxis: 'h', liftK: 3, liftStart: 'lo' }); add('IL-5', 'はんいを かえると(19マス)ふつうの きまり(16マスまで)に もどる', r.ok, false);
+      // IL-6: リフトが ブロックに とまって いる(すうみりの ずれで マスに はみだす)あいだも、ブロックを 寄せられる
+      g.start(idx('IL-6')); G.hitstop = 0; G.paused = false; for (let k = 0; k < 120; k++) g.stepOnce(1 / 60); G.edit.on = true; r = tool('sort', { x0: 13, y0: 4, x1: 13, y1: 10 }, { sort: 'U' }); add('IL-6', 'リフトが ブロックに とまっていても 寄せられる(' + (r.msg || '') + ')', r.ok, true); G.edit.on = false;
       // まもる / まもりを とく
       open('IL-1'); r = tool('protect', { x0: 10, y0: 10, x1: 19, y1: 10 }); add('IL-1', 'リフトを まもれる', r.ok && G.lifts[0].lock, 1);
       r = tool('unmerge', { x0: 10, y0: 10, x1: 19, y1: 10 }); add('IL-1', 'まもっている あいだは ほどけない', r.ok, false);

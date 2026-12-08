@@ -899,7 +899,7 @@
   const isMovable = (x, y) => isBlk(x, y) && !G.lock[y][x];
   function actorRects() {
     const r = [{ x: G.p.x, y: G.p.y, w: G.p.w, h: G.p.h }];
-    for (const L of G.lifts || []) if (liftOn(L)) r.push({ x: L.x, y: L.y, w: L.w, h: L.h }); // リフトも、いる ところには ブロックを おけない(通り道ぜんぶは ふさがない)
+    for (const L of G.lifts || []) if (liftOn(L)) r.push({ x: L.x + .5, y: L.y + .5, w: L.w - 1, h: L.h - 1 }); // 0.5pxの ふれあいは むし(ブロックに とまった リフトが、すうみりの ずれで マスを ふさがないように)。リフトも、いる ところには ブロックを おけない(通り道ぜんぶは ふさがない)
     for (const e of G.enemies) if (!e.dead && !(e.type === 'fake' && (e.magOn || e.crkOn || e.rlOn))) r.push({ x: e.x, y: e.y, w: e.w, h: e.h }); // 磁石に なった リンカちゃんは、磁石の かたまりの なかま
     return r;
   }
